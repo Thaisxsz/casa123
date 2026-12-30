@@ -379,7 +379,7 @@ VIEWS.casamento = () => {
     ${stat('hourglass', 'Falta pagar', 'dos noivos', leftUs, RED, ofTotal(leftUs))}
     ${stat('gift', 'Falta pagar', 'dos presentes', leftGift, RED, ofTotal(leftGift))}
   </div>
-  <div class="card section"><div class="card-title"><h3>Fornecedores</h3><div class="row wrap"><button class="btn sm line" data-act="wed-import">${ic('upload')} Importar planilha</button><button class="btn sm" data-act="wed-edit">+ Adicionar fornecedor</button></div></div>
+  <div class="card section"><div class="card-title"><h3>Fornecedores</h3><div class="row wrap"><button class="btn sm line" data-act="wed-import">${ic('upload')} Importar planilha</button><button class="btn sm line" data-act="wed-packs">${ic('file-up')} Importar fichas</button><button class="btn sm" data-act="wed-edit">+ Adicionar fornecedor</button></div></div>
     ${items.length ? `<div class="wed-row v3 head"><span>Fornecedor</span><span>Descrição</span><span class="r">Total</span><span class="r">Já pago</span><span class="r">Falta</span><span></span></div>
     ${items.map(w => { const st = weddingStatus(w), sp = st.sp; return `<div class="wed-row v3" data-act="wed-edit" data-id="${w.id}">
       <b class="ellipsis">${esc(wName(w))}${isGift(w) ? ` <span style="color:#98A2B3">${ic('gift', 13)}</span>` : ''}</b><span class="w-sup ellipsis">${esc(w.supplier ? (w.what || '—') : '—')}</span><span class="w-tot num">${money(w.total)}</span><span class="w-paid num" style="color:var(--ok)">${money(st.paid)}</span><span class="w-left num" style="color:${w.total - st.paid > 0.01 ? '#B42318' : 'var(--ink-3)'}">${money(Math.max(w.total - st.paid, 0))}</span>
@@ -473,11 +473,12 @@ function wLinksHTML(x) {
 }
 /* Ficha pronta (arquivo .json gerado fora do app): completa contato, contratos e pagamentos sem duplicar. */
 async function packFile(f) { const blob = await (await fetch(f.data)).blob(); return new File([blob], f.name || 'arquivo', { type: blob.type || f.mime || '' }); }
-async function applySupplierPack(pack, { m, pays, docs, payer, total }) {
+async function applySupplierPack(pack, { info, pays, docs, payer, total }) {
+  info = { ...info };
   const notes = [], near = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.02;
   pays = pays.map(x => ({ ...x, receipts: [...(x.receipts || [])] })); docs = [...docs];
   let filled = 0;
-  W_INFO.forEach(([k, sel]) => { const v = pack.info?.[k]; const el = m.querySelector(sel); if (v && el && !el.value.trim()) { el.value = v; filled++; } });
+  W_INFO.forEach(([k]) => { const v = pack.info?.[k]; if (v && !String(info[k] || '').trim()) { info[k] = v; filled++; } });
   if (filled) notes.push(`${filled} dados de contato preenchidos.`);
   let nd = 0;
   for (const d of pack.docs || []) { const nm = d.name.replace(/\.[a-z0-9]+$/i, ''); if (docs.some(x => x.name === nm)) continue; docs.push({ id: await addReceipt('casa', await packFile(d)), name: d.name.replace(/\.[a-z0-9]+$/i, '') }); nd++; }
@@ -509,7 +510,52 @@ async function applySupplierPack(pack, { m, pays, docs, payer, total }) {
   }
   if (done) notes.push(`${done} pagamentos já estavam lançados: completei data, forma de pagamento e comprovante onde faltava, sem duplicar.`);
   if (added) notes.push(`${added} pagamentos novos lançados.`);
-  return { pays, docs, total: newTotal, notes };
+  return { pays, docs, info, total: newTotal, notes };
+}
+const normName = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function findSupplier(pack) {
+  const keys = [pack.supplier, ...(pack.aliases || [])].map(normName).filter(Boolean), items = all('casa', 'wedding');
+  return items.find(w => keys.includes(normName(w.supplier))) || items.find(w => keys.some(k => normName(w.supplier).includes(k) || (k.length > 4 && k.includes(normName(w.supplier)) && normName(w.supplier).length > 4)));
+}
+/* Várias fichas num arquivo só: mostra o que vai acontecer com cada fornecedor e aplica tudo de uma vez. */
+function openPacksImport(bundle) {
+  migrateWedding();
+  const packs = (bundle.fornecedores || []).filter(p => p && p.type === 'casa123-ficha-fornecedor');
+  if (!packs.length) return toast('O arquivo não tem fichas de fornecedor');
+  const rows = packs.map((p, n) => { const w = findSupplier(p); return { p, w, n }; });
+  const m = openModal(`${modalHead('Importar fichas dos fornecedores')}<div class="modal-body stack">
+    <p class="small muted">Confira o que vai entrar. Fornecedores que já existem só ganham o que falta (contato, contratos, datas e comprovantes), sem duplicar pagamentos. Os que não existem são criados.</p>
+    <div class="gift-list">${rows.map(({ p, w, n }) => `<label class="gift-row"><input type="checkbox" id="pk${n}" checked><span class="gi">${ic(w ? 'pencil' : 'plus', 16)}</span><span class="grow"><b>${esc(p.supplier)}</b><small>${w ? `Completa a ficha de “${esc(wName(w))}”` : 'Fornecedor novo'} · ${(p.payments || []).length} pagamentos · ${(p.docs || []).length} documentos</small></span></label>`).join('')}</div>
+    <div id="pk-out"></div></div>
+    <div class="modal-foot"><button class="btn line" data-act="close">Cancelar</button><button class="btn" id="pk-go">Importar ${rows.length} fichas</button></div>`);
+  m.querySelector('#pk-go').addEventListener('click', async () => {
+    const go = m.querySelector('#pk-go'); if (go.dataset.done) { closeModal(); render(); return; }
+    go.disabled = true; go.textContent = 'Importando…';
+    const out = [];
+    for (const { p, w, n } of rows) {
+      if (!m.querySelector(`#pk${n}`).checked) continue;
+      try {
+        const base = w || { supplier: p.supplier, what: p.what || '', total: p.total?.to || p.totalValue || 0, payer: 'casal', v2: true, payments: [], docs: [] };
+        const docs0 = (base.docs || []).map(d => (typeof d === 'string' ? { id: d, name: 'Documento' } : d));
+        const r = await applySupplierPack(p, { info: Object.fromEntries(W_INFO.map(([k]) => [k, base[k] || ''])), pays: (base.payments || []).map(x => ({ id: x.id || uid(), by: 'casal', ...x })), docs: docs0, payer: base.payer || 'casal', total: base.total || 0 });
+        const item = { ...base, ...r.info, docs: r.docs, payments: r.pays, total: r.total != null ? r.total : base.total };
+        item.paid = round2(item.payments.filter(isDue).reduce((a, x) => a + x.amount, 0));
+        put('casa', 'wedding', item);
+        out.push(`<span><b>${esc(p.supplier)}:</b> ${esc(w ? r.notes.join(' ') || 'nada novo.' : 'criado. ' + r.notes.join(' '))}</span>`);
+      } catch (err) { out.push(`<span><b>${esc(p.supplier)}:</b> não deu certo (${esc(err.message || 'erro')}).</span>`); }
+    }
+    m.querySelector('#pk-out').innerHTML = `<div class="gift-sum"><b>Pronto!</b>${out.join('')}</div>`;
+    go.disabled = false; go.textContent = 'Fechar'; go.dataset.done = '1'; render(); toast('Fichas importadas');
+  });
+}
+function openPacksPicker() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.addEventListener('change', async () => {
+    const f = inp.files[0]; if (!f) return;
+    try { const j = JSON.parse(await f.text()); if (j?.type === 'casa123-fichas') openPacksImport(j); else if (j?.type === 'casa123-ficha-fornecedor') openPacksImport({ fornecedores: [j] }); else toast('Esse arquivo não é uma ficha do Casa 123'); }
+    catch { toast('Não consegui ler o arquivo'); }
+  });
+  inp.click();
 }
 function openWedding(id) {
   if (id) migrateWedding();
@@ -597,9 +643,10 @@ function openWedding(id) {
   m.querySelector('#w-imp').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
-      const pack = JSON.parse(await f.text()); if (pack?.type !== 'casa123-ficha-fornecedor') throw new Error('Esse arquivo não é uma ficha do Casa 123');
+      const pack = JSON.parse(await f.text()); if (pack?.type === 'casa123-fichas') { closeModal(); return openPacksImport(pack); } if (pack?.type !== 'casa123-ficha-fornecedor') throw new Error('Esse arquivo não é uma ficha do Casa 123');
       toast('Importando a ficha…');
-      const r = await applySupplierPack(pack, { m, pays, docs, payer, total: parseMoney(val(m, '#w-total')) });
+      const r = await applySupplierPack(pack, { info: wInfoRead(m), pays, docs, payer, total: parseMoney(val(m, '#w-total')) });
+      W_INFO.forEach(([k, sel]) => { m.querySelector(sel).value = r.info[k] || ''; });
       pays = r.pays; docs = r.docs; if (r.total != null) m.querySelector('#w-total').value = r.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
       m.querySelector('#w-impsum').innerHTML = `<div class="gift-sum" style="margin-top:10px"><b>Ficha importada. Confira e toque em Salvar.</b>${r.notes.map(n => `<span>${esc(n)}</span>`).join('')}</div>`;
       draw(); toast('Ficha importada');
@@ -888,6 +935,7 @@ Object.assign(ACTIONS, {
   'wed-edit': d => openWedding(d.id),
   'wed-pay': d => openWeddingPay(d.id),
   'wed-import': () => openWeddingImport(),
+  'wed-packs': () => openPacksPicker(),
   'f-newstore': () => openNewStore(st => { if (st && F) { F.store = st.id; drawTxForm(); } }),
   'store-edit': d => openNewStore(() => render(), getItem('casa', 'stores', d.id)),
   'store-new': () => openNewStore(() => render()),
