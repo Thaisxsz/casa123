@@ -1,0 +1,409 @@
+'use strict';
+/* Casa 123: a central da casa.
+   Tudo fica no documento da casa (o mesmo que já sincroniza entre os dois celulares).
+   Os perfis pessoais de finanças saíram do app, mas os dados deles continuam guardados
+   neste aparelho e na nuvem, sem nenhuma exclusão: a versão antiga em ./antigo/ ainda abre. */
+
+UI.profile = 'casa';
+if (!LS.get('c123:started', false)) { UI.view = 'inicio'; LS.set('c123:started', true); }
+const C = 'casa';
+const WHO = { thais: { name: 'Thaís', short: 'T' }, romulo: { name: 'Rômulo', short: 'R' }, ambos: { name: 'Os dois', short: '2' } };
+const WEEK = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dPlus = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoOf(d); };
+const mPlus = (iso, n) => { const d = new Date(iso + 'T12:00:00'), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, daysIn(isoOf(d).slice(0, 7)))); return isoOf(d); };
+const daysTo = iso => Math.round((new Date(iso + 'T12:00:00') - new Date(todayISO() + 'T12:00:00')) / 864e5);
+const whenTxt = iso => { const n = daysTo(iso); return n === 0 ? 'Hoje' : n === 1 ? 'Amanhã' : n === -1 ? 'Ontem' : n < 0 ? `${-n} dias atrás` : n < 7 ? WEEK[new Date(iso + 'T12:00:00').getDay()] : dateBR(iso); };
+const photoHTML = (ids, cls = 'ph') => (ids && ids.length ? `<span class="${cls} rc-list" data-p="casa"><button type="button" class="rc-thumb" data-act="rc-view" data-id="${ids[0]}" data-p="casa" aria-label="Ver foto">${ic('image', 22)}</button></span>` : `<span class="${cls} empty-ph" aria-hidden="true">${ic('image', 22)}</span>`);
+const sel = (opts, cur) => opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`; }).join('');
+const pillHTML = (txt, kind) => `<span class="pill ${kind}">${esc(txt)}</span>`;
+const whoChip = w => `<span class="who ${w || 'ambos'}" title="${esc((WHO[w] || WHO.ambos).name)}">${(WHO[w] || WHO.ambos).short}</span>`;
+
+/* ---------------- formulário genérico ---------------- */
+function fieldHTML(f, st) {
+  const v = st[f.k] ?? f.def ?? '', id = `ff-${f.k}`, full = f.full ? ' full' : '';
+  const lab = `<span>${esc(f.label)}</span>`;
+  if (f.type === 'textarea') return `<label class="field full">${lab}<textarea class="input" id="${id}" rows="${f.rows || 4}" placeholder="${esc(f.ph || '')}">${esc(v)}</textarea>${f.hint ? `<small class="muted">${esc(f.hint)}</small>` : ''}</label>`;
+  if (f.type === 'select') return `<label class="field${full}">${lab}<select class="input" id="${id}">${sel(f.options, v)}</select></label>`;
+  if (f.type === 'money') return `<label class="field${full}">${lab}${moneyField(id, v || '')}</label>`;
+  if (f.type === 'days') return `<div class="field full" id="${id}">${lab}<div class="chips">${WEEK.map((d, i) => `<label class="chip day"><input type="checkbox" value="${i}" ${(v || []).map(Number).includes(i) ? 'checked' : ''}> ${d}</label>`).join('')}</div></div>`;
+  if (f.type === 'photos') return `<div class="field full">${lab}${receiptsHTML(st._photos, { p: C }).replace('<span>Comprovante</span>', '<span>Adicionar foto</span>')}</div>`;
+  return `<label class="field${full}">${lab}<input class="input" id="${id}" type="${f.type || 'text'}" value="${esc(v)}" placeholder="${esc(f.ph || '')}" ${f.type === 'number' ? 'inputmode="decimal" step="any"' : ''}></label>`;
+}
+function readFields(m, fields, st) {
+  for (const f of fields) {
+    if (f.type === 'photos') continue;
+    if (f.type === 'days') { st[f.k] = [...m.querySelectorAll(`#ff-${f.k} input:checked`)].map(x => Number(x.value)); continue; }
+    const el = m.querySelector(`#ff-${f.k}`); if (!el) continue;
+    st[f.k] = f.type === 'money' ? parseMoney(el.value) : f.type === 'number' ? (el.value === '' ? '' : Number(String(el.value).replace(',', '.'))) : el.value;
+  }
+}
+/* cfg: { title, coll, item, fields, show(st) -> fields visíveis, prepare(st) -> item final, after(item), delMsg } */
+function openForm(cfg) {
+  const st = { ...(cfg.item || {}) }; st._photos = [...(st.photos || [])];
+  const draw = () => {
+    const fields = cfg.show ? cfg.show(st) : cfg.fields;
+    const m = openModal(`${modalHead(cfg.title)}<div class="modal-body stack">${cfg.intro || ''}<div class="fields">${fields.map(f => fieldHTML(f, st)).join('')}</div></div>
+      <div class="modal-foot">${st.id ? '<button class="btn danger" id="ff-del" style="margin-right:auto">Excluir</button>' : ''}<button class="btn line" data-act="close">Cancelar</button><button class="btn" id="ff-ok">Salvar</button></div>`);
+    const sync = () => readFields(m, fields, st);
+    bindReceipts(m, C, st._photos, () => { sync(); draw(); });
+    fields.filter(f => f.redraw).forEach(f => m.querySelector(`#ff-${f.k}`)?.addEventListener('change', () => { sync(); draw(); }));
+    m.querySelector('#ff-del')?.addEventListener('click', () => confirmModal(cfg.delMsg || `Excluir “${esc(st.name || 'este item')}”?`, 'Excluir', () => { del(C, cfg.coll, st.id); toast('Excluído'); }));
+    m.querySelector('#ff-ok').addEventListener('click', () => {
+      sync();
+      if (!String(st.name || '').trim()) { toast('Dê um nome'); m.querySelector('#ff-name')?.focus(); return; }
+      const out = { ...st, name: String(st.name).trim(), photos: [...st._photos] }; delete out._photos;
+      if (!out.photos.length) delete out.photos;
+      const item = put(C, cfg.coll, cfg.prepare ? cfg.prepare(out) : out);
+      if (out.photos) rehomeReceipts(out.photos, C);
+      closeModal(); toast('Salvo'); cfg.after && cfg.after(item); render();
+    });
+    setTimeout(() => m.querySelector('#ff-name')?.focus(), 30);
+  };
+  draw();
+}
+
+/* ---------------- tarefas ---------------- */
+const FREQ = [['uma', 'Uma vez'], ['dia', 'Todo dia'], ['semana', 'Dias da semana'], ['quinzena', 'A cada 15 dias'], ['mes', 'Todo mês']];
+const ROOMS = ['Cozinha', 'Sala', 'Quarto', 'Banheiro', 'Lavanderia', 'Área externa', 'Escritório', 'Casa toda'];
+function choreNext(c, from) {
+  if (c.freq === 'dia') return dPlus(from, 1);
+  if (c.freq === 'quinzena') return dPlus(from, 14);
+  if (c.freq === 'mes') return mPlus(from, 1);
+  if (c.freq === 'semana') {
+    const days = (c.days && c.days.length ? c.days : [new Date(from + 'T12:00:00').getDay()]).map(Number);
+    let d = from; for (let i = 0; i < 8; i++) { d = dPlus(d, 1); if (days.includes(new Date(d + 'T12:00:00').getDay())) return d; }
+  }
+  return null;
+}
+function firstDue(c) {
+  if (c.freq !== 'semana' || !c.days?.length) return c.next || todayISO();
+  const t = todayISO(); return c.days.map(Number).includes(new Date(t + 'T12:00:00').getDay()) ? t : choreNext(c, t);
+}
+const chores = () => all(C, 'chores');
+const choresToday = () => chores().filter(c => !c.done && c.next && c.next <= todayISO()).sort((a, b) => a.next.localeCompare(b.next));
+const choresDoneToday = () => chores().filter(c => c.lastDone === todayISO() && !(c.next && c.next <= todayISO()));
+function choreDone(id) {
+  const c = getItem(C, 'chores', id); if (!c) return;
+  const t = todayISO(), nx = choreNext(c, t);
+  put(C, 'chores', { ...c, prevNext: c.next, prevLast: c.lastDone || null, lastDone: t, next: nx, done: !nx });
+  toast(nx ? `Feito! Volta ${whenTxt(nx).toLowerCase()}` : 'Feito!'); render();
+}
+function choreUndo(id) {
+  const c = getItem(C, 'chores', id); if (!c) return;
+  put(C, 'chores', { ...c, next: c.prevNext || todayISO(), lastDone: c.prevLast || null, done: false }); render();
+}
+function choreRow(c, { done = false } = {}) {
+  const late = !done && c.next < todayISO();
+  return `<div class="row-item">
+    <button class="check ${done ? 'on' : ''}" data-act="${done ? 'ch-undo' : 'ch-done'}" data-id="${c.id}" aria-label="${done ? 'Desfazer' : 'Marcar como feita'}">${ic('check', 16)}</button>
+    <div class="grow" data-act="ch-edit" data-id="${c.id}" role="button" tabindex="0"><div class="ri-t ${done ? 'striked' : ''}">${esc(c.name)}</div>
+      <div class="ri-s">${esc((FREQ.find(f => f[0] === c.freq) || FREQ[0])[1])}${c.freq === 'semana' && c.days?.length ? ` (${c.days.map(d => WEEK[d]).join(', ')})` : ''}${c.room ? ` · ${esc(c.room)}` : ''}${!done && c.next ? ` · ${late ? `<b class="late-t">${whenTxt(c.next)}</b>` : whenTxt(c.next)}` : ''}</div></div>
+    ${whoChip(c.who)}</div>`;
+}
+function openChore(id) {
+  const c = id ? getItem(C, 'chores', id) : { who: 'ambos', freq: 'semana', days: [new Date().getDay()], next: todayISO() };
+  openForm({
+    title: id ? 'Editar tarefa' : 'Nova tarefa', coll: 'chores', item: c,
+    show: st => [
+      { k: 'name', label: 'Tarefa', full: true, ph: 'Ex.: Trocar a roupa de cama' },
+      { k: 'who', label: 'Quem faz', type: 'select', options: [['thais', 'Thaís'], ['romulo', 'Rômulo'], ['ambos', 'Os dois']] },
+      { k: 'room', label: 'Cômodo', type: 'select', options: [['', '—'], ...ROOMS] },
+      { k: 'freq', label: 'Repetir', type: 'select', options: FREQ, redraw: true },
+      ...(st.freq === 'semana' ? [{ k: 'days', label: 'Em quais dias', type: 'days' }] : [{ k: 'next', label: st.freq === 'uma' ? 'Para quando' : 'Próxima vez', type: 'date' }]),
+      { k: 'notes', label: 'Observações', type: 'textarea', rows: 2 },
+    ],
+    prepare: it => { if (!id || it.freq !== c.freq || JSON.stringify(it.days) !== JSON.stringify(c.days)) { it.next = firstDue(it); it.done = false; } return it; },
+  });
+}
+VIEWS.tarefas = () => {
+  const f = UI.chf || 'hoje', t = todayISO();
+  const list = f === 'hoje' ? choresToday() : chores().filter(c => !c.done && (f === 'todas' || c.who === f || c.who === 'ambos')).sort((a, b) => (a.next || '9').localeCompare(b.next || '9'));
+  const doneT = f === 'hoje' ? choresDoneToday() : [];
+  const tabs = [['hoje', 'Hoje'], ['todas', 'Todas'], ['thais', 'Thaís'], ['romulo', 'Rômulo']];
+  const by = p => chores().filter(c => !c.done && (c.who === p || c.who === 'ambos') && c.next && c.next <= dPlus(t, 6)).length;
+  return `<div class="grid g3">
+    <div class="card hero"><div class="label">Hoje</div><div class="big">${choresDoneToday().length} de ${choresToday().length + choresDoneToday().length}</div><div class="small">tarefas feitas</div>
+      <div class="hero-bar"><i style="width:${(choresToday().length + choresDoneToday().length) ? Math.round(choresDoneToday().length / (choresToday().length + choresDoneToday().length) * 100) : 0}%"></i></div></div>
+    <div class="card stat"><div class="label">${whoChip('thais')} Thaís</div><div class="val">${by('thais')}</div><div class="sub">tarefas nos próximos 7 dias</div></div>
+    <div class="card stat"><div class="label">${whoChip('romulo')} Rômulo</div><div class="val">${by('romulo')}</div><div class="sub">tarefas nos próximos 7 dias</div></div></div>
+  <div class="card section"><div class="card-title"><div class="tabs">${tabs.map(([k, l]) => `<button class="${f === k ? 'active' : ''}" data-act="ch-f" data-f="${k}">${l}</button>`).join('')}</div><button class="btn sm" data-act="ch-new">${ic('plus', 16)} Tarefa</button></div>
+    ${list.length ? list.map(c => choreRow(c)).join('') : `<div class="empty">${ic('circle-check', 30)}<div>${f === 'hoje' ? (chores().length ? 'Nada pendente para hoje.' : 'Cadastre as tarefas da casa, com quem faz e de quanto em quanto tempo.') : 'Nenhuma tarefa aqui.'}</div></div>`}
+    ${doneT.length ? `<div class="sub-h">Feitas hoje</div>${doneT.map(c => choreRow(c, { done: true })).join('')}` : ''}
+    ${!chores().length ? `<div class="sub-h">Sugestões</div><div class="chips">${['Lavar a louça', 'Tirar o lixo', 'Limpar o banheiro', 'Trocar a roupa de cama', 'Regar as plantas', 'Aspirar a casa', 'Lavar roupa', 'Limpar a geladeira'].map(s => `<button class="chip" data-act="ch-sug" data-n="${s}">+ ${s}</button>`).join('')}</div>` : ''}</div>`;
+};
+
+/* ---------------- mercado ---------------- */
+const SHOP_SEC = ['Hortifrúti', 'Açougue e frios', 'Padaria', 'Mercearia', 'Bebidas', 'Limpeza', 'Higiene', 'Farmácia', 'Casa', 'Pet', 'Outros'];
+const shopItems = () => all(C, 'shop');
+function shopAdd(name, qty, section) {
+  name = String(name || '').trim(); if (!name) return;
+  const ex = shopItems().find(i => !i.done && i.name.toLowerCase() === name.toLowerCase());
+  if (ex) { toast(`${name} já está na lista`); return; }
+  put(C, 'shop', { name, qty: qty || '', section: section || guessSection(name), done: false });
+  const h = kvGet(C, 'shopHist', []); if (!h.some(x => x.n.toLowerCase() === name.toLowerCase())) kvSet(C, 'shopHist', [{ n: name, s: section || guessSection(name) }, ...h].slice(0, 60));
+}
+const SEC_WORDS = { 'Hortifrúti': 'banana maçã tomate alface cebola alho batata cenoura limão fruta verdura legume ovo ovos', 'Açougue e frios': 'carne frango peixe presunto queijo mussarela peito linguiça', 'Padaria': 'pão bolo', 'Bebidas': 'água refrigerante suco cerveja vinho café leite', 'Limpeza': 'detergente sabão amaciante desinfetante esponja água sanitária multiuso papel toalha saco de lixo', 'Higiene': 'shampoo condicionador sabonete pasta escova papel higiênico desodorante absorvente', 'Farmácia': 'remédio dipirona curativo', 'Pet': 'ração areia' };
+function guessSection(n) { n = n.toLowerCase(); for (const [s, w] of Object.entries(SEC_WORDS)) if (w.split(' ').some(x => x.length > 2 && n.includes(x))) return s; return 'Mercearia'; }
+VIEWS.mercado = () => {
+  const items = shopItems(), open = items.filter(i => !i.done), got = items.filter(i => i.done);
+  const secs = SHOP_SEC.filter(s => open.some(i => (i.section || 'Outros') === s));
+  const hist = kvGet(C, 'shopHist', []).filter(h => !open.some(i => i.name.toLowerCase() === h.n.toLowerCase())).slice(0, 18);
+  return `<div class="card add-bar"><input class="input grow" id="sh-name" placeholder="Adicionar item (ex.: café)" autocomplete="off">
+      <input class="input" id="sh-qty" placeholder="Qtd." style="max-width:96px"><select class="input" id="sh-sec" style="max-width:170px"><option value="">Setor automático</option>${sel(SHOP_SEC)}</select>
+      <button class="btn" data-act="sh-add">${ic('plus', 16)} Adicionar</button></div>
+    ${hist.length ? `<div class="section"><div class="sub-h">Comprar de novo</div><div class="chips">${hist.map(h => `<button class="chip" data-act="sh-again" data-n="${esc(h.n)}" data-s="${esc(h.s)}">+ ${esc(h.n)}</button>`).join('')}</div></div>` : ''}
+    <div class="grid g2 section">${secs.map(s => `<div class="card"><div class="card-title"><h3>${esc(s)}</h3><span class="muted small">${open.filter(i => (i.section || 'Outros') === s).length}</span></div>
+      ${open.filter(i => (i.section || 'Outros') === s).map(i => `<div class="row-item"><button class="check round" data-act="sh-tog" data-id="${i.id}" aria-label="Marcar ${esc(i.name)}">${ic('check', 14)}</button><div class="grow" data-act="sh-edit" data-id="${i.id}" role="button" tabindex="0"><div class="ri-t">${esc(i.name)}</div>${i.note ? `<div class="ri-s">${esc(i.note)}</div>` : ''}</div><span class="muted small">${esc(i.qty || '')}</span></div>`).join('')}</div>`).join('') || `<div class="card empty" style="grid-column:1/-1">${ic('shopping-basket', 30)}<div>A lista está vazia. Vale para tudo da casa: mercado, limpeza, farmácia e o que mais precisar.</div></div>`}</div>
+    ${got.length ? `<div class="card section"><div class="card-title"><h3>No carrinho (${got.length})</h3><button class="btn sm line" data-act="sh-clear">Limpar comprados</button></div>
+      ${got.map(i => `<div class="row-item"><button class="check round on" data-act="sh-tog" data-id="${i.id}" aria-label="Desmarcar ${esc(i.name)}">${ic('check', 14)}</button><div class="grow ri-t striked">${esc(i.name)}</div><span class="muted small">${esc(i.qty || '')}</span></div>`).join('')}</div>` : ''}`;
+};
+function openShopItem(id) {
+  openForm({ title: 'Item da lista', coll: 'shop', item: getItem(C, 'shop', id), fields: [
+    { k: 'name', label: 'Item', full: true }, { k: 'qty', label: 'Quantidade' }, { k: 'section', label: 'Setor', type: 'select', options: SHOP_SEC },
+    { k: 'note', label: 'Marca ou observação', full: true, ph: 'Ex.: Pilão, pacote de 500 g' }] });
+}
+
+/* ---------------- receitas ---------------- */
+const REC_CATS = ['Café da manhã', 'Almoço', 'Jantar', 'Lanche', 'Sobremesa', 'Bebida', 'Molhos e básicos'];
+const lines = s => String(s || '').split('\n').map(x => x.replace(/^\s*(\d+[.)-]|[-•*])\s*/, '').trim()).filter(Boolean);
+VIEWS.receitas = () => {
+  const q = (UI.rq || '').toLowerCase(), cat = UI.rc || '';
+  const list = all(C, 'recipes').filter(r => (!cat || r.category === cat) && (!q || (r.name + ' ' + (r.ingredients || '')).toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+  return `<div class="card add-bar"><input class="input grow" data-input="rq" value="${esc(UI.rq || '')}" placeholder="Buscar receita ou ingrediente"><button class="btn" data-act="rec-new">${ic('plus', 16)} Receita</button></div>
+    <div class="chips section">${[['', 'Todas'], ...REC_CATS.map(c => [c, c])].map(([k, l]) => `<button class="chip ${cat === k ? 'active' : ''}" data-act="rec-cat" data-c="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+    <div class="cards-grid section">${list.map(r => `<button class="rcard" data-act="rec-open" data-id="${r.id}">${photoHTML(r.photos, 'rcard-ph')}<span class="rcard-b"><b>${esc(r.name)}</b><span class="muted small">${[r.category, r.time && `${esc(r.time)}`, r.servings && `${esc(r.servings)} porções`].filter(Boolean).join(' · ')}</span></span></button>`).join('') || `<div class="card empty" style="grid-column:1/-1">${ic('chef-hat', 30)}<div>${all(C, 'recipes').length ? 'Nenhuma receita encontrada.' : 'Guarde aqui as receitas de vocês, com os ingredientes e o passo a passo.'}</div></div>`}</div>`;
+};
+function openRecipeEdit(id) {
+  openForm({ title: id ? 'Editar receita' : 'Nova receita', coll: 'recipes', item: id ? getItem(C, 'recipes', id) : { category: 'Almoço' }, after: it => openRecipe(it.id), fields: [
+    { k: 'name', label: 'Nome da receita', full: true }, { k: 'category', label: 'Tipo', type: 'select', options: REC_CATS },
+    { k: 'time', label: 'Tempo de preparo', ph: 'Ex.: 40 min' }, { k: 'servings', label: 'Rende (porções)', type: 'number' }, { k: 'link', label: 'Link do vídeo ou site (opcional)', full: true, ph: 'https://' },
+    { k: 'photos', label: 'Fotos', type: 'photos' },
+    { k: 'ingredients', label: 'Ingredientes', type: 'textarea', rows: 6, ph: 'Um por linha\n2 xícaras de farinha\n3 ovos', hint: 'Um ingrediente por linha.' },
+    { k: 'steps', label: 'Modo de preparo', type: 'textarea', rows: 8, ph: 'Um passo por linha\nBata os ovos com o açúcar.\nAcrescente a farinha aos poucos.', hint: 'Um passo por linha: eles viram uma lista numerada.' },
+    { k: 'notes', label: 'Dicas', type: 'textarea', rows: 2 }] });
+}
+function openRecipe(id) {
+  const r = getItem(C, 'recipes', id); if (!r) return;
+  const ing = lines(r.ingredients), steps = lines(r.steps), link = /^https:\/\//.test(r.link || '') ? r.link : '';
+  const m = openModal(`${modalHead(esc(r.name))}<div class="modal-body stack">
+    ${r.photos?.length ? `<div class="rec-photos">${receiptsHTML(r.photos, { edit: false, p: C })}</div>` : ''}
+    <div class="muted small">${[r.category, r.time, r.servings && `${r.servings} porções`].filter(Boolean).map(esc).join(' · ')}</div>
+    ${ing.length ? `<div><h4>Ingredientes</h4><div class="stack" style="gap:6px">${ing.map((x, i) => `<label class="row small"><input type="checkbox" data-ing="${i}" checked> ${esc(x)}</label>`).join('')}</div></div>` : ''}
+    ${steps.length ? `<div><h4>Modo de preparo</h4><ol class="steps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
+    ${r.notes ? `<div class="card soft small">${esc(r.notes)}</div>` : ''}
+    ${link ? `<a class="btn line" href="${esc(link)}" target="_blank" rel="noopener">${ic('external-link', 16)} Abrir vídeo ou site</a>` : ''}</div>
+    <div class="modal-foot"><button class="btn line" id="rv-edit" style="margin-right:auto">${ic('pencil', 16)} Editar</button>${ing.length ? `<button class="btn" id="rv-shop">${ic('shopping-basket', 16)} Marcados para a lista</button>` : ''}</div>`);
+  hydrateReceipts(m);
+  m.querySelector('#rv-edit').addEventListener('click', () => { closeModal(); openRecipeEdit(id); });
+  m.querySelector('#rv-shop')?.addEventListener('click', () => {
+    const pick = [...m.querySelectorAll('[data-ing]:checked')].map(x => ing[x.dataset.ing]);
+    pick.forEach(x => shopAdd(x, '', guessSection(x))); closeModal(); toast(`${pick.length} itens na lista de mercado`); render();
+  });
+}
+
+/* ---------------- enxoval ---------------- */
+const ENX_TYPES = ['Eletro', 'Eletrônico', 'Móvel', 'Utensílio', 'Cama, mesa e banho', 'Decoração', 'Limpeza e organização', 'Outro'];
+const ENX_PRIO = [['alta', 'Precisa já'], ['media', 'Logo'], ['baixa', 'Pode esperar']];
+const enx = () => all(C, 'enxoval');
+const enxCost = i => (Number(i.status === 'comprado' ? (i.paid || i.price) : i.price) || 0) * (Number(i.qty) || 1);
+VIEWS.enxoval = () => {
+  const items = enx(), room = UI.er || '', st = UI.es || 'todos';
+  const list = items.filter(i => (!room || i.room === room) && (st === 'todos' || i.status === st || (st === 'quero' && i.status !== 'comprado'))).sort((a, b) => (a.status === 'comprado') - (b.status === 'comprado') || ['alta', 'media', 'baixa'].indexOf(a.prio || 'media') - ['alta', 'media', 'baixa'].indexOf(b.prio || 'media') || a.name.localeCompare(b.name));
+  const bought = items.filter(i => i.status === 'comprado'), left = items.filter(i => i.status !== 'comprado');
+  const rooms = ROOMS.filter(r => items.some(i => i.room === r));
+  return `<div class="grid g3">
+    <div class="card hero"><div class="label">Enxoval</div><div class="big">${bought.length} de ${items.length}</div><div class="small">itens comprados</div><div class="hero-bar"><i style="width:${items.length ? Math.round(bought.length / items.length * 100) : 0}%"></i></div></div>
+    <div class="card stat"><div class="label">${ic('check', 16)} Já compramos</div><div class="val num pos">${money(sum(bought, enxCost))}</div><div class="sub">${bought.length} itens</div></div>
+    <div class="card stat"><div class="label">${ic('hourglass', 16)} Falta comprar</div><div class="val num" style="color:#8A5A00">${money(sum(left, enxCost))}</div><div class="sub">${left.length} itens${left.some(i => !i.price) ? ', alguns sem preço' : ''}</div></div></div>
+  <div class="card section"><div class="card-title"><div class="tabs">${[['todos', 'Todos'], ['quero', 'Falta comprar'], ['comprado', 'Comprados']].map(([k, l]) => `<button class="${st === k ? 'active' : ''}" data-act="en-st" data-v="${k}">${l}</button>`).join('')}</div><button class="btn sm" data-act="en-new">${ic('plus', 16)} Item</button></div>
+    ${rooms.length > 1 ? `<div class="chips" style="margin-bottom:12px">${[['', 'Casa toda'], ...rooms.map(r => [r, r])].map(([k, l]) => `<button class="chip ${room === k ? 'active' : ''}" data-act="en-room" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div>` : ''}
+    <div class="cards-grid">${list.map(i => `<div class="ecard ${i.status === 'comprado' ? 'is-done' : ''}">${photoHTML(i.photos, 'ecard-ph')}
+      <div class="ecard-b" data-act="en-edit" data-id="${i.id}" role="button" tabindex="0"><div class="row between" style="gap:6px"><b>${esc(i.name)}</b>${i.status === 'comprado' ? pillHTML('Comprado', 'ok') : i.prio === 'alta' ? pillHTML('Precisa já', 'late') : ''}</div>
+        <div class="muted small">${[i.brand && esc(i.brand), i.model && esc(i.model)].filter(Boolean).join(' · ') || '&nbsp;'}</div>
+        <div class="muted small">${[i.room, i.type, i.store].filter(Boolean).map(esc).join(' · ')}</div>
+        <div class="row between" style="margin-top:6px"><b class="num">${enxCost(i) ? money(enxCost(i)) : '<span class="muted">sem preço</span>'}</b>${Number(i.qty) > 1 ? `<span class="small muted">${i.qty} un.</span>` : ''}</div></div>
+      <div class="ecard-f">${/^https:\/\//.test(i.link || '') ? `<a class="icon-btn" href="${esc(i.link)}" target="_blank" rel="noopener" aria-label="Abrir link do produto">${ic('external-link', 16)}</a>` : '<span></span>'}<button class="btn sm ${i.status === 'comprado' ? 'line' : ''}" data-act="en-tog" data-id="${i.id}">${i.status === 'comprado' ? 'Desfazer' : 'Comprei'}</button></div></div>`).join('') || `<div class="empty" style="grid-column:1/-1">${ic('sofa', 30)}<div>${items.length ? 'Nada aqui.' : 'Anote tudo o que a casa nova precisa: eletros, móveis, utensílios, com a marca que vocês querem, foto, link e preço.'}</div></div>`}</div>
+    ${!items.length ? `<div class="sub-h">Sugestões</div><div class="chips">${['Geladeira', 'Fogão', 'Micro-ondas', 'Máquina de lavar', 'Aspirador', 'Air fryer', 'Liquidificador', 'Jogo de panelas', 'Jogo de cama', 'Toalhas', 'Sofá', 'Cama'].map(s => `<button class="chip" data-act="en-sug" data-n="${s}">+ ${s}</button>`).join('')}</div>` : ''}</div>`;
+};
+function openEnx(id, name) {
+  const elet = ['Geladeira', 'Fogão', 'Micro-ondas', 'Máquina de lavar', 'Aspirador', 'Air fryer', 'Liquidificador'];
+  const it = id ? getItem(C, 'enxoval', id) : { name: name || '', status: 'quero', prio: 'media', qty: 1, type: elet.includes(name) ? 'Eletro' : '', room: ['Geladeira', 'Fogão', 'Micro-ondas', 'Air fryer', 'Liquidificador', 'Jogo de panelas'].includes(name) ? 'Cozinha' : '' };
+  openForm({ title: id ? 'Item do enxoval' : 'Novo item do enxoval', coll: 'enxoval', item: it,
+    show: st => [
+      { k: 'name', label: 'O que é', full: true, ph: 'Ex.: Geladeira' },
+      { k: 'brand', label: 'Marca que queremos', ph: 'Ex.: Brastemp' }, { k: 'model', label: 'Modelo, cor ou tamanho', ph: 'Ex.: Frost free 400 L inox' },
+      { k: 'room', label: 'Cômodo', type: 'select', options: [['', '—'], ...ROOMS] }, { k: 'type', label: 'Tipo', type: 'select', options: [['', '—'], ...ENX_TYPES] },
+      { k: 'price', label: 'Preço', type: 'money' }, { k: 'qty', label: 'Quantidade', type: 'number' },
+      { k: 'store', label: 'Loja', ph: 'Ex.: Magalu' }, { k: 'link', label: 'Link do produto', ph: 'https://' },
+      { k: 'prio', label: 'Prioridade', type: 'select', options: ENX_PRIO }, { k: 'status', label: 'Situação', type: 'select', options: [['quero', 'Falta comprar'], ['comprado', 'Comprado']], redraw: true },
+      ...(st.status === 'comprado' ? [{ k: 'paid', label: 'Quanto pagamos', type: 'money' }, { k: 'boughtAt', label: 'Data da compra', type: 'date' }] : []),
+      { k: 'photos', label: 'Fotos do produto', type: 'photos' },
+      { k: 'notes', label: 'Observações', type: 'textarea', rows: 2 }],
+    prepare: x => { if (x.status === 'comprado' && !x.boughtAt) x.boughtAt = todayISO(); return x; } });
+}
+
+/* ---------------- manutenção, garantias e contatos ---------------- */
+const maintNext = m => (m.last ? mPlus(m.last, Number(m.every) || 12) : m.first || todayISO());
+const maintState = m => { const n = daysTo(maintNext(m)); return n < 0 ? 'late' : n <= 30 ? 'pend' : 'ok'; };
+VIEWS.manutencao = () => {
+  const list = all(C, 'maint').sort((a, b) => maintNext(a).localeCompare(maintNext(b)));
+  return `<div class="card section" style="margin-top:0"><div class="card-title"><div><h3>Manutenção da casa</h3><div class="muted small">O que precisa ser feito de tempos em tempos, com a data da próxima vez.</div></div><button class="btn sm" data-act="mt-new">${ic('plus', 16)} Item</button></div>
+    ${list.map(m => { const s = maintState(m); return `<div class="row-item"><span class="dot-ic">${ic('wrench', 16)}</span><div class="grow" data-act="mt-edit" data-id="${m.id}" role="button" tabindex="0"><div class="ri-t">${esc(m.name)}</div><div class="ri-s">A cada ${Number(m.every) || 12} ${Number(m.every) === 1 ? 'mês' : 'meses'}${m.last ? ` · última em ${dateBR(m.last)}` : ''}${m.who ? ` · ${esc(m.who)}` : ''}</div></div>
+      <div style="text-align:right">${pillHTML(s === 'late' ? 'Atrasada' : dateBR(maintNext(m)), s)}</div><button class="btn sm line" data-act="mt-done" data-id="${m.id}">Feito</button></div>`; }).join('') || `<div class="empty">${ic('wrench', 30)}<div>Nenhum item ainda.</div></div>`}
+    ${list.length < 3 ? `<div class="sub-h">Sugestões</div><div class="chips">${[['Limpar filtro do ar-condicionado', 3], ['Trocar refil do filtro de água', 6], ['Limpar a caixa d’água', 6], ['Dedetização', 12], ['Revisão do gás', 12], ['Limpar calhas e ralos', 6], ['Trocar pilhas dos detectores', 12]].map(([n, e]) => `<button class="chip" data-act="mt-sug" data-n="${n}" data-e="${e}">+ ${n}</button>`).join('')}</div>` : ''}</div>`;
+};
+function openMaint(id, name, every) {
+  openForm({ title: id ? 'Manutenção' : 'Nova manutenção', coll: 'maint', item: id ? getItem(C, 'maint', id) : { name: name || '', every: Number(every) || 6, first: todayISO() }, fields: [
+    { k: 'name', label: 'O que fazer', full: true }, { k: 'every', label: 'A cada quantos meses', type: 'number' },
+    { k: 'last', label: 'Última vez (se souber)', type: 'date' }, { k: 'who', label: 'Quem faz ou empresa', ph: 'Ex.: Refrigeração Silva' }, { k: 'cost', label: 'Custo médio', type: 'money' },
+    { k: 'notes', label: 'Observações', type: 'textarea', rows: 2 }] });
+}
+const warEnd = w => (w.bought ? mPlus(w.bought, Number(w.months) || 12) : '');
+VIEWS.garantias = () => {
+  const list = all(C, 'warranty').sort((a, b) => (warEnd(a) || '9').localeCompare(warEnd(b) || '9'));
+  return `<div class="card" ><div class="card-title"><div><h3>Garantias e manuais</h3><div class="muted small">Guarde a nota fiscal e o manual de cada aparelho, e veja até quando vai a garantia.</div></div><button class="btn sm" data-act="wr-new">${ic('plus', 16)} Produto</button></div>
+    ${list.map(w => { const e = warEnd(w), n = e ? daysTo(e) : null; return `<div class="row-item">${photoHTML(w.photos, 'ph sm')}<div class="grow" data-act="wr-edit" data-id="${w.id}" role="button" tabindex="0"><div class="ri-t">${esc(w.name)}</div><div class="ri-s">${[w.store, w.bought && `comprado em ${dateBR(w.bought)}`].filter(Boolean).map(esc).join(' · ')}</div></div>
+      ${e ? pillHTML(n < 0 ? 'Garantia vencida' : `Até ${dateBR(e)}`, n < 0 ? 'gray' : n <= 60 ? 'pend' : 'ok') : ''}</div>`; }).join('') || `<div class="empty">${ic('shield-check', 30)}<div>Nenhum produto ainda. Ao marcar um item do enxoval como comprado, cadastre aqui a garantia dele.</div></div>`}</div>`;
+};
+function openWarranty(id, from) {
+  openForm({ title: id ? 'Garantia' : 'Nova garantia', coll: 'warranty', item: id ? getItem(C, 'warranty', id) : { name: from?.name || '', store: from?.store || '', bought: from?.boughtAt || todayISO(), months: 12 }, fields: [
+    { k: 'name', label: 'Produto', full: true }, { k: 'store', label: 'Loja' }, { k: 'bought', label: 'Data da compra', type: 'date' },
+    { k: 'months', label: 'Garantia (meses)', type: 'number' }, { k: 'serial', label: 'Nº de série (opcional)' },
+    { k: 'photos', label: 'Nota fiscal, manual e certificado (foto ou PDF)', type: 'photos' }, { k: 'notes', label: 'Observações', type: 'textarea', rows: 2 }] });
+}
+const telHref = p => String(p || '').replace(/[^\d+]/g, '');
+VIEWS.contatos = () => {
+  const list = all(C, 'contacts').sort((a, b) => (a.kind === 'info') - (b.kind === 'info') || a.name.localeCompare(b.name));
+  const ppl = list.filter(c => c.kind !== 'info'), info = list.filter(c => c.kind === 'info');
+  return `<div class="grid g2"><div class="card"><div class="card-title"><div><h3>Contatos da casa</h3><div class="muted small">Síndico, eletricista, encanador, diarista, veterinário…</div></div><button class="btn sm" data-act="ct-new">${ic('plus', 16)} Contato</button></div>
+    ${ppl.map(c => `<div class="row-item"><span class="dot-ic">${ic('user', 16)}</span><div class="grow" data-act="ct-edit" data-id="${c.id}" role="button" tabindex="0"><div class="ri-t">${esc(c.name)}</div><div class="ri-s">${[c.role, c.phone].filter(Boolean).map(esc).join(' · ')}</div></div>${telHref(c.phone) ? `<a class="icon-btn" href="tel:${esc(telHref(c.phone))}" aria-label="Ligar para ${esc(c.name)}">${ic('phone', 16)}</a>` : ''}</div>`).join('') || `<div class="empty">${ic('phone', 28)}<div>Nenhum contato ainda.</div></div>`}</div>
+    <div class="card"><div class="card-title"><div><h3>Informações da casa</h3><div class="muted small">Wi-Fi, medidas dos cômodos, códigos, horários do condomínio…</div></div><button class="btn sm" data-act="in-new">${ic('plus', 16)} Anotação</button></div>
+    ${info.map(c => `<div class="row-item"><span class="dot-ic">${ic('file-text', 16)}</span><div class="grow" data-act="in-edit" data-id="${c.id}" role="button" tabindex="0"><div class="ri-t">${esc(c.name)}</div><div class="ri-s pre">${esc(c.text || '')}</div></div></div>`).join('') || `<div class="empty">${ic('file-text', 28)}<div>Nada anotado ainda.</div></div>`}</div></div>`;
+};
+const openContact = id => openForm({ title: id ? 'Contato' : 'Novo contato', coll: 'contacts', item: id ? getItem(C, 'contacts', id) : {}, fields: [{ k: 'name', label: 'Nome', full: true }, { k: 'role', label: 'O que faz', ph: 'Ex.: Eletricista' }, { k: 'phone', label: 'Telefone', type: 'tel' }, { k: 'notes', label: 'Observações', type: 'textarea', rows: 2 }] });
+const openInfo = id => openForm({ title: id ? 'Anotação' : 'Nova anotação', coll: 'contacts', item: id ? getItem(C, 'contacts', id) : { kind: 'info' }, fields: [{ k: 'name', label: 'Título', full: true, ph: 'Ex.: Wi-Fi' }, { k: 'text', label: 'Texto', type: 'textarea', rows: 5, ph: 'Rede: …\nSenha: …' }] });
+
+/* ---------------- contas da casa (usa os gastos fixos da casa) ---------------- */
+VIEWS.contas = () => VIEWS.fixos(C);
+VIEWS.extrato = () => VIEWS.transacoes(C);
+const billsOpen = ym => all(C, 'fixed').filter(f => fixedActiveIn(f, ym)).map(f => ({ f, ...fixedStatus(f, ym, C) })).filter(x => x.s !== 'pago').sort((a, b) => a.due.localeCompare(b.due));
+
+/* ---------------- início ---------------- */
+VIEWS.inicio = () => {
+  const t = todayISO(), d = new Date(t + 'T12:00:00'), h = new Date().getHours();
+  const hello = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  const td = choresToday(), dn = choresDoneToday(), bills = billsOpen(curMonth()), soon = bills.filter(b => daysTo(b.due) <= 7);
+  const shop = shopItems().filter(i => !i.done), items = enx(), bought = items.filter(i => i.status === 'comprado');
+  const wed = all(C, 'wedding'), wTot = sum(wed, w => w.total), wPaid = sum(wed.map(weddingSplit), x => Math.min(x.paidUs, x.ours) + Math.min(x.paidGift, x.gift));
+  const mt = all(C, 'maint').filter(m => maintState(m) !== 'ok').sort((a, b) => maintNext(a).localeCompare(maintNext(b)));
+  const tile = (v, icon, label, big, sub, tone = '') => `<button class="card tile" data-act="nav" data-v="${v}"><span class="tile-h"><span class="dot-ic">${ic(icon, 18)}</span>${label}<span class="tile-go">${ic('arrow-up-right', 15)}</span></span><span class="tile-v ${tone}">${big}</span><span class="tile-s">${sub}</span></button>`;
+  return `<div class="hello"><h1>${hello}!</h1><div class="muted">${['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'][d.getDay()]}, ${d.getDate()} de ${MONTHS[d.getMonth()].toLowerCase()}</div></div>
+  <div class="card hero today">
+    <div class="row between wrap"><div><div class="label">Hoje na casa</div><div class="big">${td.length ? `${td.length} ${td.length === 1 ? 'tarefa' : 'tarefas'} para hoje` : dn.length ? 'Tudo feito hoje!' : 'Nenhuma tarefa para hoje'}</div></div><button class="btn lime sm" data-act="ch-new">${ic('plus', 16)} Tarefa</button></div>
+    <div class="today-list">${td.slice(0, 6).map(c => `<div class="today-item"><button class="check" data-act="ch-done" data-id="${c.id}" aria-label="Marcar ${esc(c.name)} como feita">${ic('check', 15)}</button><span class="grow">${esc(c.name)}${c.next < t ? ' <small>(atrasada)</small>' : ''}</span>${whoChip(c.who)}</div>`).join('')}
+      ${td.length > 6 ? `<button class="link-btn light" data-act="nav" data-v="tarefas">ver mais ${td.length - 6}</button>` : ''}</div></div>
+  <div class="tiles section">
+    ${tile('contas', 'receipt', 'Contas a pagar', bills.length ? money(sum(bills, b => fixedMyShare(b.f))) : 'Tudo pago', bills.length ? `${bills.length} ${bills.length === 1 ? 'conta' : 'contas'}${soon.length ? `, ${soon.length} vence${soon.length > 1 ? 'm' : ''} em 7 dias` : ''}` : all(C, 'fixed').length ? 'neste mês' : 'cadastre luz, água, internet…', bills.some(b => b.s === 'atrasado') ? 'neg' : '')}
+    ${tile('mercado', 'shopping-basket', 'Lista de mercado', `${shop.length} ${shop.length === 1 ? 'item' : 'itens'}`, shop.length ? shop.slice(0, 3).map(i => esc(i.name)).join(', ') + (shop.length > 3 ? '…' : '') : 'a lista está vazia')}
+    ${tile('enxoval', 'sofa', 'Enxoval', items.length ? `${Math.round(bought.length / items.length * 100)}%` : '—', items.length ? `${bought.length} de ${items.length} itens comprados` : 'comece a lista da casa nova')}
+    ${tile('casamento', 'rings', 'Casamento', wTot ? `${Math.round(wPaid / wTot * 100)}% pago` : '—', wTot ? `${money(wPaid)} de ${money(wTot)}` : 'fornecedores e pagamentos')}
+    ${tile('receitas', 'chef-hat', 'Receitas', String(all(C, 'recipes').length), 'receitas guardadas')}
+    ${tile('manutencao', 'wrench', 'Manutenção', mt.length ? esc(mt[0].name) : 'Em dia', mt.length ? (maintState(mt[0]) === 'late' ? 'atrasada' : `até ${dateBR(maintNext(mt[0]))}`) : 'nada nos próximos 30 dias', mt.length && maintState(mt[0]) === 'late' ? 'neg' : '')}
+  </div>
+  ${bills.length ? `<div class="card section"><div class="card-title"><h3>Próximas contas</h3><button class="btn sm ghost" data-act="nav" data-v="contas">Ver todas</button></div>${bills.slice(0, 4).map(fixedRow).join('')}</div>` : ''}
+  ${splitBoard(C)}`;
+};
+
+/* ---------------- ajustes ---------------- */
+const ORIG_PERFIL = VIEWS.perfil;
+VIEWS.ajustes = () => {
+  let html = ORIG_PERFIL(C);
+  const a = html.indexOf('<div class="card"><h3>Perfis</h3>'), b = html.indexOf('<div class="card"><h3>Sincronização');
+  if (a >= 0 && b > a) html = html.slice(0, a) + html.slice(b);
+  return html.replace('<div class="grid g2">', `<div class="grid g2">
+    <div class="card"><h3>Proteção</h3><p class="small muted">Um PIN opcional para abrir o app neste aparelho.</p><button class="btn sm" data-act="casa-pin">${kvGet(C, 'casaPin', null) ? 'Trocar ou remover o PIN' : 'Criar PIN da casa'}</button></div>
+    <div class="card"><h3>Finanças pessoais</h3><p class="small muted">Os perfis pessoais da Thaís e do Rômulo saíram do app, mas nada foi apagado: os dados continuam guardados neste aparelho e na nuvem, protegidos pelo PIN de cada um. Se precisar consultar, abra a versão antiga.</p><a class="btn sm line" href="./antigo/">${ic('external-link', 16)} Abrir a versão antiga</a></div>`);
+};
+
+/* ---------------- menu e tela ---------------- */
+const NAV = [
+  ['Visão geral', [['inicio', 'house', 'Início']]],
+  ['Rotina', [['tarefas', 'list-checks', 'Tarefas']]],
+  ['Cozinha', [['mercado', 'shopping-basket', 'Lista de mercado'], ['receitas', 'chef-hat', 'Receitas']]],
+  ['Casa nova', [['enxoval', 'sofa', 'Enxoval'], ['manutencao', 'wrench', 'Manutenção'], ['garantias', 'shield-check', 'Garantias e manuais'], ['contatos', 'phone', 'Contatos e informações']]],
+  ['Finanças', [['contas', 'receipt', 'Contas da casa'], ['casamento', 'rings', 'Casamento'], ['extrato', 'wallet', 'Gastos da casa']]],
+  ['Apoio', [['ajustes', 'settings', 'Ajustes']]],
+];
+const NAV_FLAT = NAV.flatMap(g => g[1]);
+const LOGO_SYM = (c1 = '#252E29', c2 = '#314C3B') => `<svg class="sym" viewBox="0 0 100 100" aria-hidden="true"><path fill="${c1}" d="M0 0H100V44L68 16 24 52V100H0Z"/><path fill="${c2}" d="M42 100V64L71 40 100 64V100Z"/></svg>`;
+const LOGO = (light = false) => `<span class="logo123">${LOGO_SYM(light ? '#F5F5ED' : '#252E29', light ? '#C8D97B' : '#314C3B')}<span class="lw" style="color:${light ? '#F5F5ED' : '#252E29'}">CASA</span><span class="ln" style="color:${light ? '#C8D97B' : '#314C3B'}">123</span></span>`;
+navItems = () => NAV_FLAT.map(([v, i, l]) => [v, ic(i), l]);
+function render() {
+  UI.profile = C; document.body.dataset.theme = 'c123';
+  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = '#252E29';
+  if (!LS.get('household', '') && !LS.get('welcomed', false) && Sync.cfg().url) { $('#app').innerHTML = welcomeScreen().replace(/Nossas Finanças/g, 'Casa 123').replace(/<img [^>]*>/, `<div style="width:120px;margin:0 auto 18px">${LOGO_SYM()}</div>`); return; }
+  if (kvGet(C, 'casaPin', null) && !UI.casaOk) { $('#app').innerHTML = lockScreen(C).replace(/<div class="switcher">[\s\S]*?<\/div><\/div>/, `<div style="width:72px;margin:0 auto">${LOGO_SYM()}</div></div>`); return; }
+  if (!VIEWS[UI.view] || !NAV_FLAT.some(n => n[0] === UI.view)) UI.view = 'inicio';
+  const cur = NAV_FLAT.find(n => n[0] === UI.view);
+  const showMonth = ['contas', 'extrato'].includes(UI.view);
+  const mob = [['inicio', 'house', 'Início'], ['tarefas', 'list-checks', 'Tarefas'], ['__new'], ['mercado', 'shopping-basket', 'Mercado'], ['__more', 'menu', 'Mais']];
+  $('#app').innerHTML = `
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">${LOGO(true)}</div>
+      ${NAV.map(([g, its]) => `<div class="nav-g">${g}</div>${its.map(([v, i, l]) => `<button class="nav-item ${UI.view === v ? 'active' : ''}" data-act="nav" data-v="${v}"><span class="ic">${ic(i, 19)}</span>${l}</button>`).join('')}`).join('')}
+      <div class="spacer"></div>
+      <div class="small row sync-l"><span id="sync-dot" class="sync-dot"></span>${Sync.enabled() ? 'Sincronizado entre os celulares' : 'Só neste aparelho'}</div>
+    </aside>
+    <main class="main">
+      <div class="topbar"><div class="mob-logo">${LOGO()}</div>${UI.view === 'inicio' ? '' : `<h2 class="page-title">${cur[2]}</h2>`}<span class="grow"></span>${showMonth ? monthPickerHTML() : ''}<button class="btn add-top" data-act="fab">${ic('plus', 18)} Adicionar</button></div>
+      ${!Sync.enabled() && Sync.cfg().url ? `<div class="confirm-banner row between wrap" style="margin-bottom:16px"><span>Os dados estão salvos só neste aparelho e não aparecem no celular do outro.</span><button class="btn sm" data-act="nav" data-v="ajustes">Conectar</button></div>` : ''}
+      <div id="view">${VIEWS[UI.view](C)}</div>
+    </main>
+  </div>
+  <nav class="bottom-nav">${mob.map(([v, i, l]) => v === '__new' ? `<button class="mid" data-act="fab" aria-label="Adicionar">${ic('plus', 24)}</button>` : v === '__more' ? `<button class="${UI.more ? 'active' : ''}" data-act="more"><span class="ic">${ic(i)}</span>${l}</button>` : `<button class="${UI.view === v && !UI.more ? 'active' : ''}" data-act="nav" data-v="${v}"><span class="ic">${ic(i)}</span>${l}</button>`).join('')}</nav>
+  ${UI.fab ? `<div class="fab-scrim" data-act="fab"></div><div class="fab-menu">${[['ch-new', 'list-checks', 'Nova tarefa'], ['sh-focus', 'shopping-basket', 'Item no mercado'], ['rec-new', 'chef-hat', 'Nova receita'], ['en-new', 'sofa', 'Item do enxoval'], ['fixed-new', 'receipt', 'Nova conta da casa'], ['new-tx', 'wallet', 'Gasto da casa'], ['fab-wed', 'rings', 'Gasto do casamento']].map(([a, i, l]) => `<button data-act="${a}">${ic(i, 18)} ${l}</button>`).join('')}</div>` : ''}
+  ${UI.more ? `<div class="fab-scrim" data-act="more"></div><div class="more-sheet">${NAV.map(([g, its]) => `<div class="nav-g">${g}</div><div class="more-grid">${its.map(([v, i, l]) => `<button class="${UI.view === v ? 'active' : ''}" data-act="nav" data-v="${v}">${ic(i, 20)}<span>${l}</span></button>`).join('')}</div>`).join('')}</div>` : ''}`;
+  Sync.setStatus(Sync.status);
+  hydrateReceipts($('#view'));
+}
+
+Object.assign(ACTIONS, {
+  nav: d => { UI.view = d.v; UI.fab = false; UI.more = false; render(); window.scrollTo(0, 0); },
+  more: () => { UI.more = !UI.more; UI.fab = false; render(); },
+  fab: () => { UI.fab = !UI.fab; UI.more = false; render(); },
+  'ch-new': () => { UI.fab = false; render(); openChore(); },
+  'ch-edit': d => openChore(d.id), 'ch-done': d => choreDone(d.id), 'ch-undo': d => choreUndo(d.id),
+  'ch-f': d => { UI.chf = d.f; render(); },
+  'ch-sug': d => { const c = { name: d.n, who: 'ambos', freq: 'semana', days: [new Date().getDay()] }; c.next = firstDue(c); put(C, 'chores', c); toast(`${d.n}: toque para ajustar quem faz e quando`); render(); },
+  'sh-add': () => { const n = $('#sh-name'); shopAdd(n.value, $('#sh-qty').value, $('#sh-sec').value); render(); setTimeout(() => $('#sh-name')?.focus(), 20); },
+  'sh-again': d => { shopAdd(d.n, '', d.s); render(); },
+  'sh-focus': () => { UI.fab = false; UI.view = 'mercado'; render(); setTimeout(() => $('#sh-name')?.focus(), 30); },
+  'sh-tog': d => { const i = getItem(C, 'shop', d.id); if (i) put(C, 'shop', { ...i, done: !i.done, doneAt: i.done ? null : todayISO() }); render(); },
+  'sh-edit': d => openShopItem(d.id),
+  'sh-clear': () => { shopItems().filter(i => i.done).forEach(i => del(C, 'shop', i.id)); toast('Comprados tirados da lista'); render(); },
+  'rec-new': () => { UI.fab = false; render(); openRecipeEdit(); },
+  'rec-open': d => openRecipe(d.id), 'rec-cat': d => { UI.rc = d.c; render(); },
+  'en-new': () => { UI.fab = false; render(); openEnx(); }, 'en-sug': d => openEnx(null, d.n), 'en-edit': d => openEnx(d.id),
+  'en-st': d => { UI.es = d.v; render(); }, 'en-room': d => { UI.er = d.v; render(); },
+  'en-tog': d => {
+    const i = getItem(C, 'enxoval', d.id); if (!i) return;
+    if (i.status === 'comprado') { put(C, 'enxoval', { ...i, status: 'quero' }); render(); return; }
+    const it = put(C, 'enxoval', { ...i, status: 'comprado', boughtAt: todayISO(), paid: i.paid || i.price }); render();
+    if (['Eletro', 'Eletrônico'].includes(i.type)) confirmModal(`${esc(i.name)} comprado! Quer cadastrar a garantia e guardar a nota fiscal?`, 'Cadastrar garantia', () => openWarranty(null, it), false);
+    else toast(`${i.name}: comprado`);
+  },
+  'mt-new': () => openMaint(), 'mt-sug': d => openMaint(null, d.n, d.e), 'mt-edit': d => openMaint(d.id),
+  'mt-done': d => { const m = getItem(C, 'maint', d.id); if (m) { put(C, 'maint', { ...m, last: todayISO() }); toast(`Próxima em ${dateBR(maintNext({ ...m, last: todayISO() }))}`); render(); } },
+  'wr-new': () => openWarranty(), 'wr-edit': d => openWarranty(d.id),
+  'ct-new': () => openContact(), 'ct-edit': d => openContact(d.id), 'in-new': () => openInfo(), 'in-edit': d => openInfo(d.id),
+  'fixed-new': d => { UI.fab = false; render(); openFixed(null, d.g, d.name); },
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'sh-name') { e.preventDefault(); ACTIONS['sh-add'](); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button][data-act]')) { e.preventDefault(); e.target.click(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.dataset.input === 'rq') { UI.rq = e.target.value; const pos = e.target.selectionStart; render(); const i = $('[data-input=rq]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
+});

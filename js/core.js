@@ -193,7 +193,7 @@ async function sha(s) { return b64(await crypto.subtle.digest('SHA-256', te.enco
    A fusão entre aparelhos é item a item: vence o mais recente.
    - casa: aberto para os dois (cartões, gastos fixos, lançamentos da casa…)
    - thais / romulo: criptografados com o PIN de cada um.            */
-const COLLS = ['tx', 'cards', 'fixed', 'boxes', 'moves', 'kv', 'stores', 'wedding', 'cats', 'freela'];
+const COLLS = ['tx', 'cards', 'fixed', 'boxes', 'moves', 'kv', 'stores', 'wedding', 'cats', 'freela', 'chores', 'shop', 'recipes', 'enxoval', 'maint', 'warranty', 'contacts'];
 const emptyDoc = () => Object.fromEntries(COLLS.map(c => [c, []]));
 function mergeDocs(a, b) {
   const out = emptyDoc();
