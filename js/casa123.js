@@ -189,7 +189,7 @@ function openRecipe(id) {
   const m = openModal(`${modalHead(esc(r.name))}<div class="modal-body stack">
     ${r.photos?.length ? `<div class="rec-photos">${receiptsHTML(r.photos, { edit: false, p: C })}</div>` : ''}
     <div class="muted small">${[r.category, r.time, r.servings && `${r.servings} porções`].filter(Boolean).map(esc).join(' · ')}</div>
-    ${ing.length ? `<div><h4>Ingredientes</h4><div class="stack" style="gap:6px">${ing.map((x, i) => `<label class="row small"><input type="checkbox" data-ing="${i}" checked> ${esc(x)}</label>`).join('')}</div></div>` : ''}
+    ${ing.length ? `<div><h4>Ingredientes</h4><div class="stack" style="gap:6px">${ing.map((x, i) => `<label class="row small"><input type="checkbox" data-ing="${i}" checked><span class="grow">${esc(x)}</span></label>`).join('')}</div></div>` : ''}
     ${steps.length ? `<div><h4>Modo de preparo</h4><ol class="steps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
     ${r.notes ? `<div class="card soft small">${esc(r.notes)}</div>` : ''}
     ${link ? `<a class="btn line" href="${esc(link)}" target="_blank" rel="noopener">${ic('external-link', 16)} Abrir vídeo ou site</a>` : ''}</div>

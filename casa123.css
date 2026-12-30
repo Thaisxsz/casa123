@@ -458,3 +458,15 @@ body[data-theme="c123"] .modal .rc-add { background: #fff; }
 .w-pay-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .w-pay-info .w-pay-txt { line-height: 1.45; }
 .w-pay-info .rc-list { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; }
+
+/* Caixinhas de marcar: sempre do mesmo tamanho, na mesma coluna, alinhadas à primeira linha */
+body[data-theme="c123"] label:has(> input[type="checkbox"]) { align-items: flex-start; gap: 10px; }
+body[data-theme="c123"] label > input[type="checkbox"] { flex: 0 0 20px; width: 20px; height: 20px; min-width: 20px; margin: 1px 0 0; }
+body[data-theme="c123"] label.chip:has(> input[type="checkbox"]) { align-items: center; gap: 6px; }
+body[data-theme="c123"] label.chip > input[type="checkbox"] { margin: 0; flex-basis: 16px; width: 16px; height: 16px; min-width: 16px; }
+body[data-theme="c123"] label.gift-row:has(> input[type="checkbox"]) { align-items: center; }
+body[data-theme="c123"] label.gift-row > input[type="checkbox"] { margin: 0; }
+body[data-theme="c123"] .check { flex: 0 0 auto; align-self: flex-start; }
+body[data-theme="c123"] .row-item:has(> .check), body[data-theme="c123"] .today-item:has(> .check) { align-items: flex-start; }
+body[data-theme="c123"] .row-item:has(> .check) > .grow, body[data-theme="c123"] .today-item:has(> .check) > .grow { padding-top: 4px; min-width: 0; overflow-wrap: anywhere; }
+body[data-theme="c123"] .row-item:has(> .check) > .muted.small { padding-top: 6px; }
