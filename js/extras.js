@@ -362,9 +362,9 @@ VIEWS.casamento = () => {
     ${stat('gift', 'A pagar', 'presentes', leftGift, RED, ofTotal(leftGift))}
   </div>
   <div class="card section"><div class="card-title"><h3>Fornecedores</h3><div class="row wrap"><button class="btn sm line" data-act="wed-import">${ic('upload')} Importar planilha</button><button class="btn sm" data-act="wed-edit">+ Adicionar fornecedor</button></div></div>
-    ${items.length ? `<div class="wed-row v3 head"><span>Fornecedor</span><span>Descrição</span><span class="r">Total</span><span class="r">Já pago</span><span></span></div>
+    ${items.length ? `<div class="wed-row v3 head"><span>Fornecedor</span><span>Descrição</span><span class="r">Total</span><span class="r">Já pago</span><span class="r">Falta</span><span></span></div>
     ${items.map(w => { const st = weddingStatus(w), sp = st.sp; return `<div class="wed-row v3" data-act="wed-edit" data-id="${w.id}">
-      <b class="ellipsis">${esc(wName(w))}${isGift(w) ? ` <span style="color:#98A2B3">${ic('gift', 13)}</span>` : ''}</b><span class="w-sup ellipsis">${esc(w.supplier ? (w.what || '—') : '—')}</span><span class="w-tot num">${money(w.total)}</span><span class="w-paid num" style="color:var(--ok)">${money(st.paid)}</span>
+      <b class="ellipsis">${esc(wName(w))}${isGift(w) ? ` <span style="color:#98A2B3">${ic('gift', 13)}</span>` : ''}</b><span class="w-sup ellipsis">${esc(w.supplier ? (w.what || '—') : '—')}</span><span class="w-tot num">${money(w.total)}</span><span class="w-paid num" style="color:var(--ok)">${money(st.paid)}</span><span class="w-left num" style="color:${w.total - st.paid > 0.01 ? '#B42318' : 'var(--ink-3)'}">${money(Math.max(w.total - st.paid, 0))}</span>
       <span class="w-st">${sp.leftUs > 0.01 || sp.leftGift > 0.01 ? `<button class="btn sm pay-yellow" data-act="wed-pay" data-id="${w.id}">Pagar</button>` : `<span class="pill ok">Pago</span>`}</span></div>`; }).join('')}`
     : `<div class="empty"><div class="e-ic">${ic('rings')}</div>Adicione os fornecedores do casamento um a um ou importe a planilha de vocês.<br><span class="small">Os valores daqui não entram no saldo nem nas despesas do mês da tela inicial.</span></div>`}
   </div>`;

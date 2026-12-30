@@ -175,3 +175,12 @@ body[data-theme="c123"] .fab-menu button { border-radius: 12px; font-weight: 700
 @media (prefers-reduced-motion: reduce) { .fab-scrim { animation: none; } }
 body[data-theme="c123"] .btn.pay-yellow { background: #F2C14E; color: #4A3200; border-color: #F2C14E; }
 body[data-theme="c123"] .wed-row .w-st .pill.ok { background: #C8D97B; color: #252E29; font-weight: 700; font-size: .9rem; padding: 7px 14px; border-radius: 10px; }
+.wed-row.v3 { grid-template-columns: 1.4fr 1.2fr 1fr 1fr 1fr 100px; }
+.wed-row.v3 .w-left, .wed-row.v3.head .r { text-align: right; }
+@media (max-width: 900px) {
+  .wed-row.v3 { grid-template-columns: 1fr auto auto; }
+  .wed-row.v3 .w-left { grid-column: 2; grid-row: 3; font-size: .85em; }
+  .wed-row.v3 .w-left::before { content: 'falta '; color: var(--ink-3); }
+  .wed-row.v3 .w-paid::before { content: 'pago '; color: var(--ink-3); font-size: .85em; }
+  .wed-row.v3 > .w-st { grid-row: 1 / 4; }
+}
