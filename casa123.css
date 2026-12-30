@@ -470,3 +470,5 @@ body[data-theme="c123"] .check { flex: 0 0 auto; align-self: flex-start; }
 body[data-theme="c123"] .row-item:has(> .check), body[data-theme="c123"] .today-item:has(> .check) { align-items: flex-start; }
 body[data-theme="c123"] .row-item:has(> .check) > .grow, body[data-theme="c123"] .today-item:has(> .check) > .grow { padding-top: 4px; min-width: 0; overflow-wrap: anywhere; }
 body[data-theme="c123"] .row-item:has(> .check) > .muted.small { padding-top: 6px; }
+body[data-theme="c123"] span.rc-thumb { display: grid; place-items: center; overflow: hidden; color: #9AA092; }
+body[data-theme="c123"] .rcard-ph.rc-list, body[data-theme="c123"] .ecard-ph.rc-list { display: block; padding: 0; margin: 0; }

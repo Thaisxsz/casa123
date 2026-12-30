@@ -14,7 +14,8 @@ const dPlus = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.g
 const mPlus = (iso, n) => { const d = new Date(iso + 'T12:00:00'), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, daysIn(isoOf(d).slice(0, 7)))); return isoOf(d); };
 const daysTo = iso => Math.round((new Date(iso + 'T12:00:00') - new Date(todayISO() + 'T12:00:00')) / 864e5);
 const whenTxt = iso => { const n = daysTo(iso); return n === 0 ? 'Hoje' : n === 1 ? 'Amanhã' : n === -1 ? 'Ontem' : n < 0 ? `${-n} dias atrás` : n < 7 ? WEEK[new Date(iso + 'T12:00:00').getDay()] : dateBR(iso); };
-const photoHTML = (ids, cls = 'ph') => (ids && ids.length ? `<span class="${cls} rc-list" data-p="casa"><button type="button" class="rc-thumb" data-act="rc-view" data-id="${ids[0]}" data-p="casa" aria-label="Ver foto">${ic('image', 22)}</button></span>` : `<span class="${cls} empty-ph" aria-hidden="true">${ic('image', 22)}</span>`);
+const recTime = t => { t = String(t || '').trim(); return /^\d+$/.test(t) ? `${t} min` : t; };
+const photoHTML = (ids, cls = 'ph', view = true) => (ids && ids.length ? `<span class="${cls} rc-list" data-p="casa"><span class="rc-thumb" ${view ? 'data-act="rc-view" role="button" tabindex="0" aria-label="Ver foto"' : ''} data-id="${ids[0]}" data-p="casa">${ic('image', 22)}</span></span>` : `<span class="${cls} empty-ph" aria-hidden="true">${ic('image', 22)}</span>`);
 const sel = (opts, cur) => opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(cur ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`; }).join('');
 const pillHTML = (txt, kind) => `<span class="pill ${kind}">${esc(txt)}</span>`;
 const whoChip = w => `<span class="who ${w || 'ambos'}" title="${esc((WHO[w] || WHO.ambos).name)}">${(WHO[w] || WHO.ambos).short}</span>`;
@@ -172,7 +173,7 @@ VIEWS.receitas = () => {
   const list = all(C, 'recipes').filter(r => (!cat || r.category === cat) && (!q || (r.name + ' ' + (r.ingredients || '')).toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
   return `<div class="card add-bar"><input class="input grow" data-input="rq" value="${esc(UI.rq || '')}" placeholder="Buscar receita ou ingrediente"><button class="btn" data-act="rec-new">${ic('plus', 16)} Receita</button></div>
     <div class="chips section">${[['', 'Todas'], ...REC_CATS.map(c => [c, c])].map(([k, l]) => `<button class="chip ${cat === k ? 'active' : ''}" data-act="rec-cat" data-c="${esc(k)}">${esc(l)}</button>`).join('')}</div>
-    <div class="cards-grid section">${list.map(r => `<button class="rcard" data-act="rec-open" data-id="${r.id}">${photoHTML(r.photos, 'rcard-ph')}<span class="rcard-b"><b>${esc(r.name)}</b><span class="muted small">${[r.category, r.time && `${esc(r.time)}`, r.servings && `${esc(r.servings)} porções`].filter(Boolean).join(' · ')}</span></span></button>`).join('') || `<div class="card empty" style="grid-column:1/-1">${ic('chef-hat', 30)}<div>${all(C, 'recipes').length ? 'Nenhuma receita encontrada.' : 'Guarde aqui as receitas de vocês, com os ingredientes e o passo a passo.'}</div></div>`}</div>`;
+    <div class="cards-grid section">${list.map(r => `<button class="rcard" data-act="rec-open" data-id="${r.id}">${photoHTML(r.photos, 'rcard-ph', false)}<span class="rcard-b"><b>${esc(r.name)}</b><span class="muted small">${[r.category, r.time && esc(recTime(r.time)), r.servings && `${esc(r.servings)} porções`].filter(Boolean).join(' · ')}</span></span></button>`).join('') || `<div class="card empty" style="grid-column:1/-1">${ic('chef-hat', 30)}<div>${all(C, 'recipes').length ? 'Nenhuma receita encontrada.' : 'Guarde aqui as receitas de vocês, com os ingredientes e o passo a passo.'}</div></div>`}</div>`;
 };
 function openRecipeEdit(id) {
   openForm({ title: id ? 'Editar receita' : 'Nova receita', coll: 'recipes', item: id ? getItem(C, 'recipes', id) : { category: 'Almoço' }, after: it => openRecipe(it.id), fields: [
@@ -188,7 +189,7 @@ function openRecipe(id) {
   const ing = lines(r.ingredients), steps = lines(r.steps), link = /^https:\/\//.test(r.link || '') ? r.link : '';
   const m = openModal(`${modalHead(esc(r.name))}<div class="modal-body stack">
     ${r.photos?.length ? `<div class="rec-photos">${receiptsHTML(r.photos, { edit: false, p: C })}</div>` : ''}
-    <div class="muted small">${[r.category, r.time, r.servings && `${r.servings} porções`].filter(Boolean).map(esc).join(' · ')}</div>
+    <div class="muted small">${[r.category, recTime(r.time), r.servings && `${r.servings} porções`].filter(Boolean).map(esc).join(' · ')}</div>
     ${ing.length ? `<div><h4>Ingredientes</h4><div class="stack" style="gap:6px">${ing.map((x, i) => `<label class="row small"><input type="checkbox" data-ing="${i}" checked><span class="grow">${esc(x)}</span></label>`).join('')}</div></div>` : ''}
     ${steps.length ? `<div><h4>Modo de preparo</h4><ol class="steps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
     ${r.notes ? `<div class="card soft small">${esc(r.notes)}</div>` : ''}
