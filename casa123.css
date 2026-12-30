@@ -454,3 +454,7 @@ body[data-theme="c123"] .modal .gift-sum { background: #F4F4F5; border-color: #E
 .w-doc-open svg { flex: none; color: #314C3B; }
 .w-docs { margin-top: 8px; }
 body[data-theme="c123"] .modal .rc-add { background: #fff; }
+/* pagamentos do fornecedor: comprovantes sempre na mesma posição, numa linha própria */
+.w-pay-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.w-pay-info .w-pay-txt { line-height: 1.45; }
+.w-pay-info .rc-list { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; }
