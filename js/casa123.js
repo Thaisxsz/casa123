@@ -471,21 +471,23 @@ function render() {
   <div class="shell">
     <aside class="sidebar">
       <div class="brand">${LOGO(true)}</div>
-      ${NAV.map(([g, its]) => `<div class="nav-g">${g}</div>${its.map(([v, i, l]) => `<button class="nav-item ${UI.view === v ? 'active' : ''}" data-act="nav" data-v="${v}"><span class="ic">${ic(i, 19)}</span>${l}</button>`).join('')}`).join('')}
+      <div class="nav-wrap" data-sort="nav">${navOrdered().map(([g, its]) => `<div class="nav-grp" data-sid="${esc(g)}"><div class="nav-g">${g}</div><div class="nav-its" data-sort="nav:${esc(g)}">${its.map(([v, i, l]) => `<button class="nav-item ${UI.view === v ? 'active' : ''}" data-act="nav" data-v="${v}"><span class="ic">${ic(i, 19)}</span>${l}</button>`).join('')}</div></div>`).join('')}</div>
       <div class="spacer"></div>
       <div class="small row sync-l"><span id="sync-dot" class="sync-dot"></span>${Sync.enabled() ? 'Sincronizado entre os celulares' : 'Só neste aparelho'}</div>
     </aside>
     <main class="main">
-      <div class="topbar"><div class="mob-logo">${LOGO()}</div>${UI.view === 'inicio' ? '' : `<h2 class="page-title">${cur[2]}</h2>`}<span class="grow"></span>${showMonth ? monthPickerHTML() : ''}<button class="btn add-top" data-act="fab">${ic('plus', 18)} Adicionar</button></div>
+      <div class="topbar"><div class="mob-logo">${LOGO()}</div>${UI.view === 'inicio' ? '' : `<h2 class="page-title">${cur[2]}</h2>`}<span class="grow"></span>${showMonth ? monthPickerHTML() : ''}<button class="icon-btn eye-btn" data-act="eye" aria-pressed="${moneyHidden()}" aria-label="${moneyHidden() ? 'Mostrar valores' : 'Ocultar valores'}" title="${moneyHidden() ? 'Mostrar valores' : 'Ocultar valores'}">${ic(moneyHidden() ? 'eye-off' : 'eye', 18)}</button><button class="btn add-top" data-act="fab">${ic('plus', 18)} Adicionar</button></div>
       ${!Sync.enabled() && Sync.cfg().url ? `<div class="note-bar"><span class="pi">${ic('wifi', 16)}</span><span class="grow">Os dados estão salvos só neste aparelho e ainda não aparecem no celular do outro.</span><button class="btn sm line" data-act="nav" data-v="ajustes">Conectar</button></div>` : ''}
       <div id="view">${VIEWS[UI.view](C)}</div>
     </main>
   </div>
   <nav class="bottom-nav">${mob.map(([v, i, l]) => v === '__new' ? `<button class="mid" data-act="fab" aria-label="Adicionar">${ic('plus', 24)}</button>` : v === '__more' ? `<button class="${UI.more ? 'active' : ''}" data-act="more"><span class="ic">${ic(i)}</span>${l}</button>` : `<button class="${UI.view === v && !UI.more ? 'active' : ''}" data-act="nav" data-v="${v}"><span class="ic">${ic(i)}</span>${l}</button>`).join('')}</nav>
   ${UI.fab ? `<div class="pop-scrim" data-act="fab"></div><div class="add-pop" role="dialog" aria-label="Adicionar"><div class="pop-head"><b>Adicionar</b><button class="icon-btn" data-act="fab" aria-label="Fechar">${ic('x', 16)}</button></div>${ADD_MENU.map(([g, its]) => `<div class="pop-g"><h4>${g}</h4><div class="pop-list">${its.map(([a, i, l, h]) => `<button data-act="${a}"><span class="pi">${ic(i, 18)}</span><span class="pt"><b>${l}</b><small>${h}</small></span></button>`).join('')}</div></div>`).join('')}</div>` : ''}
-  ${UI.more ? `<div class="pop-scrim" data-act="more"></div><div class="add-pop more-pop" role="dialog" aria-label="Todas as áreas"><div class="pop-head"><b>Todas as áreas</b><button class="icon-btn" data-act="more" aria-label="Fechar">${ic('x', 16)}</button></div>${NAV.map(([g, its]) => `<div class="pop-g"><h4>${g}</h4><div class="pop-list">${its.map(([v, i, l]) => `<button class="${UI.view === v ? 'active' : ''}" data-act="nav" data-v="${v}"><span class="pi">${ic(i, 18)}</span><span class="pt"><b>${l}</b></span></button>`).join('')}</div></div>`).join('')}</div>` : ''}`;
+  ${UI.more ? `<div class="pop-scrim" data-act="more"></div><div class="add-pop more-pop" role="dialog" aria-label="Todas as áreas" data-sort="nav"><div class="pop-head"><b>Todas as áreas</b><button class="icon-btn" data-act="more" aria-label="Fechar">${ic('x', 16)}</button></div>${navOrdered().map(([g, its]) => `<div class="pop-g" data-sid="${esc(g)}"><h4>${g}</h4><div class="pop-list" data-sort="nav:${esc(g)}">${its.map(([v, i, l]) => `<button class="${UI.view === v ? 'active' : ''}" data-act="nav" data-v="${v}"><span class="pi">${ic(i, 18)}</span><span class="pt"><b>${l}</b></span></button>`).join('')}</div></div>`).join('')}</div>` : ''}`;
   Sync.setStatus(Sync.status);
   hydrateReceipts($('#view'));
+  arrangeAll($('#app'));
+  maskMoney($('#app'));
 }
 
 Object.assign(ACTIONS, {
@@ -604,7 +606,7 @@ const accountCardHTML = () => {
       <div class="row wrap"><button class="btn sm" data-act="acc-in">Entrar</button><button class="btn sm line" data-act="acc-up">Criar a conta</button></div>`}</div>`;
 };
 const AJUSTES_V1 = VIEWS.ajustes;
-VIEWS.ajustes = () => AJUSTES_V1().replace('<div class="grid g2">', `<div class="ajustes-list">${accountCardHTML()}`);
+VIEWS.ajustes = () => AJUSTES_V1().replace('<div class="grid g2">', `<div class="ajustes-list">${accountCardHTML()}<div class="card" data-sid="organizar"><h3>${ic('move', 18)} Mudar as coisas de lugar</h3><p class="small muted">No computador, clique e arraste qualquer cartão, item de lista ou aba do menu. No celular, segure um instante e arraste. A ordem fica salva para a casa.</p><button class="btn sm line" data-act="layout-reset">Voltar tudo à ordem original</button></div>`);
 Object.assign(ACTIONS, {
   'acc-in': () => openAccount('in'), 'acc-up': () => openAccount('up'),
   'acc-out': () => confirmModal('Esquecer a conta neste aparelho? Os dados continuam aqui e na nuvem, e o aparelho continua sincronizando.', 'Esquecer', () => { LS.del('account'); }, false),
@@ -625,3 +627,112 @@ function casaLock() {
     <div class="pin-dots" id="pin-dots">${dots}</div>
     <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="pin" data-k="${n}">${n}</button>`).join('')}<span></span><button data-act="pin" data-k="0">0</button><button class="plain" data-act="pin" data-k="del" aria-label="Apagar">${ic('delete')}</button></div>`);
 }
+
+
+/* ================= Mudar de lugar: clicar e arrastar (computador) ou segurar e arrastar (celular) =================
+   Vale para o menu, os cartões e blocos de cada tela e os itens das listas. A ordem fica salva na casa. */
+const SORT_ITEM = '.nav-grp, .nav-item, .pop-g, .more-pop .pop-list > button, #view .card, #view .row-item, #view .wed-row:not(.head), #view .ecard, #view .rcard, #view .tile, #view .today-item, #view .tx, #view .owe-row';
+const ordAll = () => kvGet(C, 'layout', {}) || {};
+function ordSet(k, ids) { kvSet(C, 'layout', { ...ordAll(), [k]: ids }); }
+function ordSort(arr, key, idOf) {
+  const o = ordAll()[key]; if (!Array.isArray(o) || !o.length) return arr;
+  const pos = new Map(o.map((id, n) => [id, n])), at = (x, n) => (pos.has(idOf(x)) ? pos.get(idOf(x)) : 1e6 + n);
+  return arr.map((x, n) => [x, at(x, n)]).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+}
+function navOrdered() { return ordSort(NAV, 'nav', g => g[0]).map(([g, its]) => [g, ordSort(its, 'nav:' + g, i => i[0])]); }
+const sortItems = box => [...box.children].filter(c => c.matches(SORT_ITEM));
+function sortId(el) {
+  if (el.dataset.sid) return el.dataset.sid;
+  if (el.dataset.v) return 'v:' + el.dataset.v;
+  const d = el.matches('[data-id]') ? el : el.querySelector('[data-id]'); if (d) return 'id:' + d.dataset.id;
+  const h = el.querySelector('h3, .label, .tile-h, .ri-t, b'); return 't:' + (h ? h.textContent : el.textContent).replace(/\s+/g, ' ').trim().slice(0, 48);
+}
+function sortKey(box) {
+  if (box.dataset.sort) return box.dataset.sort;
+  const card = box.closest('.card') !== box ? box.closest('.card') : null;
+  const head = card ? (card.querySelector('h3')?.textContent || '').trim() : '';
+  const sig = head + '|' + box.className;
+  const same = [...document.querySelectorAll('#view ' + (box.className ? '.' + box.className.trim().split(/\s+/).join('.') : 'div'))].filter(b => b.parentElement && ((b.closest('.card') !== b ? b.closest('.card') : null)?.querySelector('h3')?.textContent || '').trim() === head);
+  return UI.view + '|' + sig + '|' + Math.max(0, same.indexOf(box));
+}
+function arrangeAll(root) {
+  const boxes = new Set([...root.querySelectorAll(SORT_ITEM)].map(e => e.parentElement));
+  boxes.forEach(box => {
+    const items = sortItems(box); if (items.length < 2) return;
+    box.dataset.skey = sortKey(box);
+    const sorted = ordSort(items, box.dataset.skey, sortId); if (sorted.every((x, n) => x === items[n])) return;
+    const marks = items.map(it => { const m = document.createComment(''); box.insertBefore(m, it); return m; });
+    sorted.forEach((it, n) => box.insertBefore(it, marks[n])); marks.forEach(m => m.remove());
+  });
+}
+const DRAG = { el: null, box: null, sx: 0, sy: 0, timer: 0, touch: false, moved: false, x: 0, y: 0 };
+function dragCandidate(t) {
+  if (!t || t.closest('input, textarea, select, label, [contenteditable], #modal-root, .add-pop:not(.more-pop), .topbar, .bottom-nav')) return null;
+  const el = t.closest(SORT_ITEM); if (!el || sortItems(el.parentElement).length < 2) return null;
+  return el;
+}
+function dragBegin() {
+  const d = DRAG; if (!d.el) return;
+  d.box = d.el.parentElement; d.box.dataset.skey = d.box.dataset.skey || sortKey(d.box);
+  d.el.classList.add('dragging'); document.body.classList.add('is-dragging'); d.moved = true;
+  if (d.touch && navigator.vibrate) navigator.vibrate(12);
+}
+function dragMove(x, y) {
+  const d = DRAG; d.x = x; d.y = y;
+  const under = document.elementFromPoint(x, y)?.closest(SORT_ITEM);
+  if (under && under !== d.el && under.parentElement === d.box) {
+    const r = under.getBoundingClientRect(), me = d.el.getBoundingClientRect();
+    const sameRow = Math.abs(r.top - me.top) < Math.min(r.height, me.height) / 2;
+    const after = sameRow ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
+    d.box.insertBefore(d.el, after ? under.nextSibling : under);
+  }
+  if (y < 70) window.scrollBy(0, -12); else if (y > innerHeight - 90) window.scrollBy(0, 12);
+}
+function dragEnd() {
+  const d = DRAG; clearTimeout(d.timer);
+  if (d.el && d.moved) {
+    d.el.classList.remove('dragging'); document.body.classList.remove('is-dragging');
+    const key = d.box.dataset.skey; ordSet(key, sortItems(d.box).map(sortId));
+    const swallow = e => { e.stopPropagation(); e.preventDefault(); };
+    window.addEventListener('click', swallow, { capture: true, once: true }); setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 60);
+    if (key.startsWith('nav')) render();
+  }
+  d.el = null; d.box = null; d.moved = false;
+}
+document.addEventListener('mousedown', e => {
+  if (e.button !== 0) return; const el = dragCandidate(e.target); if (!el) return;
+  Object.assign(DRAG, { el, sx: e.clientX, sy: e.clientY, touch: false, moved: false });
+});
+document.addEventListener('mousemove', e => {
+  const d = DRAG; if (!d.el || d.touch) return;
+  if (!d.moved) { if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 7) return; dragBegin(); window.getSelection()?.removeAllRanges(); }
+  e.preventDefault(); dragMove(e.clientX, e.clientY);
+});
+document.addEventListener('mouseup', () => { if (DRAG.el && !DRAG.touch) dragEnd(); });
+document.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return; const el = dragCandidate(e.target); if (!el) return;
+  const t = e.touches[0]; clearTimeout(DRAG.timer);
+  Object.assign(DRAG, { el, sx: t.clientX, sy: t.clientY, touch: true, moved: false });
+  DRAG.timer = setTimeout(dragBegin, 420);
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  const d = DRAG; if (!d.el || !d.touch) return; const t = e.touches[0];
+  if (!d.moved) { if (Math.hypot(t.clientX - d.sx, t.clientY - d.sy) > 9) { clearTimeout(d.timer); d.el = null; } return; }
+  e.preventDefault(); dragMove(t.clientX, t.clientY);
+}, { passive: false });
+document.addEventListener('touchend', () => { if (DRAG.el && DRAG.touch) dragEnd(); });
+document.addEventListener('touchcancel', () => { if (DRAG.el && DRAG.touch) { DRAG.moved = false; DRAG.el?.classList.remove('dragging'); document.body.classList.remove('is-dragging'); DRAG.el = null; clearTimeout(DRAG.timer); } });
+document.addEventListener('contextmenu', e => { if (DRAG.moved || (DRAG.touch && DRAG.el)) e.preventDefault(); });
+
+/* ================= Olho: ocultar os valores em dinheiro (vale só neste aparelho) ================= */
+const moneyHidden = () => !!LS.get('hideMoney', false);
+const HIDE_RE = /[-−]?R\$\s?[-−]?\s?\d[\d.]*,\d{2}/g;
+function maskMoney(root) {
+  if (!moneyHidden() || !root) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const hits = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) if (/R\$\s?[-−]?\s?\d/.test(n.nodeValue) && !n.parentElement?.closest('input, textarea, script, style')) hits.push(n);
+  hits.forEach(n => { HIDE_RE.lastIndex = 0; n.nodeValue = n.nodeValue.replace(HIDE_RE, 'R$ •••••'); });
+}
+new MutationObserver(ms => { if (!moneyHidden()) return; ms.forEach(m => m.addedNodes.forEach(n => maskMoney(n.nodeType === 3 ? n.parentElement : n))); }).observe(document.body, { childList: true, subtree: true });
+ACTIONS.eye = () => { LS.set('hideMoney', !moneyHidden()); render(); toast(moneyHidden() ? 'Valores ocultos neste aparelho' : 'Valores à mostra'); };
+ACTIONS['layout-reset'] = () => confirmModal('Voltar tudo para a ordem original? O menu, os cartões e as listas voltam ao lugar de antes.', 'Voltar ao original', () => { kvSet(C, 'layout', {}); render(); toast('Ordem original de volta'); }, false);
