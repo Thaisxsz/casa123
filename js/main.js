@@ -3,6 +3,12 @@
 function readInvite() {
   const m = location.hash.match(/casa=([\w-]+)/);
   if (!m) return false;
+  const old = LS.get('household', '');
+  if (old && old !== m[1]) {
+    // trocando de casa: guarda os perfis pessoais deste aparelho e não deixa que eles sobrescrevam os da casa nova
+    LS.set('env-backup:' + old, { thais: LS.get('env:thais', null), romulo: LS.get('env:romulo', null), at: Date.now() });
+    PEOPLE.forEach(p => DB.pending.delete(p)); LS.set('pending', [...DB.pending]);
+  }
   LS.set('household', m[1]); history.replaceState(null, '', location.pathname);
   setTimeout(() => toast('Aparelho conectado à nossa casa'), 600);
   return true;
