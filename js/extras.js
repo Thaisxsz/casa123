@@ -503,9 +503,9 @@ async function applySupplierPack(pack, { m, pays, docs, payer, total }) {
       }
       continue;
     }
-    const cand = pays.filter(x => !used.has(x.id) && near(x.amount, p.amount)).sort((a, b) => (b.date === p.date) - (a.date === p.date) || (!b.date) - (!a.date))[0];
+    const cand = pays.filter(x => !used.has(x.id) && near(x.amount, p.amount) && ((x.status === 'apagar') === (p.status === 'apagar'))).sort((a, b) => (b.date === p.date) - (a.date === p.date) || (!b.date) - (!a.date))[0];
     if (cand) { used.add(cand.id); if (!cand.date) cand.date = p.date; if (!cand.method) cand.method = p.method; if (!cand.cardName && p.cardName) cand.cardName = p.cardName; if (!cand.receipts.length) cand.receipts.push(...await rcs()); if (!cand.note && p.note) cand.note = p.note; done++; }
-    else { pays.push({ id: uid(), date: p.date, amount: p.amount, by, method: p.method || '', cardName: p.cardName || '', note: p.note || '', receipts: await rcs() }); added++; }
+    else { pays.push({ id: uid(), date: p.date, amount: p.amount, by, method: p.method || '', cardName: p.cardName || '', note: p.note || '', ...(p.status === 'apagar' ? { status: 'apagar' } : {}), receipts: await rcs() }); added++; }
   }
   if (done) notes.push(`${done} pagamentos já estavam lançados: completei data, forma de pagamento e comprovante onde faltava, sem duplicar.`);
   if (added) notes.push(`${added} pagamentos novos lançados.`);
