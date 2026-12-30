@@ -345,6 +345,24 @@ function weddingStatus(w) {
   return { k: 'falta', label: 'A pagar', cls: 'pend', left, paid, sp, giftLbl };
 }
 const nextDue = w => (w.payments || []).filter(x => pState(x) !== 'pago' && x.date).sort((a, b) => a.date.localeCompare(b.date))[0];
+function wedLeft(dateISO) {
+  const t = new Date(); t.setHours(0, 0, 0, 0); const d = new Date(dateISO + 'T00:00:00');
+  const days = Math.round((d - t) / 86400000); if (days < 0) return { days };
+  let months = 0; const c = new Date(t);
+  while (true) { const n = new Date(t.getFullYear(), t.getMonth() + months + 1, Math.min(t.getDate(), new Date(t.getFullYear(), t.getMonth() + months + 2, 0).getDate())); if (n > d) break; months++; c.setTime(n.getTime()); }
+  return { days, months, rest: Math.round((d - c) / 86400000) };
+}
+function wedCountdownHTML() {
+  const date = kvGet('casa', 'weddingDate', '2027-06-06'), L = wedLeft(date), pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  const when = new Date(date + 'T00:00:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const big = L.days > 0 ? pl(L.days, 'dia', 'dias') : L.days === 0 ? 'É hoje!' : 'Casados!';
+  const sub = L.days > 0 ? [L.months && pl(L.months, 'mês', 'meses'), L.rest && pl(L.rest, 'dia', 'dias')].filter(Boolean).join(' e ') : L.days === 0 ? 'Felicidades!' : `há ${pl(-L.days, 'dia', 'dias')}`;
+  return `<div class="card wed-count"><div class="row between"><span class="label">Faltam para o casamento</span><button class="icon-btn" data-act="wed-date" aria-label="Mudar a data">${ic('pencil', 15)}</button></div><div class="big num">${big}</div><div class="wc-sub">${sub}</div><div class="small muted">${when}</div></div>`;
+}
+ACTIONS['wed-date'] = () => {
+  const m = openModal(`${modalHead('Data do casamento')}<div class="modal-body"><label class="field"><span>Data</span><input class="input" type="date" id="wd-d" value="${kvGet('casa', 'weddingDate', '2027-06-06')}"></label></div><div class="modal-foot"><button class="btn line" data-act="close">Cancelar</button><button class="btn" id="wd-ok">Salvar</button></div>`, { sm: true });
+  m.querySelector('#wd-ok').addEventListener('click', () => { const v = m.querySelector('#wd-d').value; if (/^\d{4}-\d{2}-\d{2}$/.test(v)) kvSet('casa', 'weddingDate', v); closeModal(); render(); });
+};
 VIEWS.casamento = () => {
   migrateWedding();
   const items = all('casa', 'wedding').sort((a, b) => ((nextDue(a)?.date) || '9999').localeCompare((nextDue(b)?.date) || '9999') || wName(a).localeCompare(wName(b)));
@@ -354,7 +372,7 @@ VIEWS.casamento = () => {
   const leftUs = sum(sps, x => x.leftUs), leftGift = sum(sps, x => x.leftGift), sched = sum(sps, x => x.schedUs + x.schedGift);
   const RED = '#B42318', ofTotal = v => (total ? pct(v / total * 100) + ' do valor total' : '—');
   const stat = (icon, top, who, v, color, sub) => `<div class="card stat"><div class="label"><span class="dot-ic">${ic(icon)}</span><span class="wl"><b>${top}</b><span>${who}</span></span></div><div class="val num" style="color:${color}">${money(v)}</div><div class="sub">${sub}</div></div>`;
-  return `<div class="card hero"><div class="label">${ic('rings')} Total do casamento</div><div class="big num">${money(total)}</div><div class="hero-pct"><div>${ic('check', 15)} <b>${total ? pct((paidUs + paidGift) / total * 100) : '0%'}</b> já pago <span class="num">${money(paidUs + paidGift)}</span></div><div>${ic('hourglass', 15)} <b>${total ? pct(round2(Math.max(total - paidUs - paidGift, 0)) / total * 100) : '0%'}</b> falta pagar <span class="num">${money(round2(Math.max(total - paidUs - paidGift, 0)))}</span></div></div><div class="small" style="opacity:.92;margin-top:8px">Parte dos noivos ${money(oursTot)}${giftTot ? ` · ${ic('gift', 14)} presentes ${money(giftTot)}` : ''}${sched ? ` · ${money(sched)} a vencer` : ''}</div></div>
+  return `<div class="wed-top">${wedCountdownHTML()}<div class="card hero"><div class="label">${ic('rings')} Total do casamento</div><div class="big num">${money(total)}</div><div class="hero-pct"><div>${ic('check', 15)} <b>${total ? pct((paidUs + paidGift) / total * 100) : '0%'}</b> já pago <span class="num">${money(paidUs + paidGift)}</span></div><div>${ic('hourglass', 15)} <b>${total ? pct(round2(Math.max(total - paidUs - paidGift, 0)) / total * 100) : '0%'}</b> falta pagar <span class="num">${money(round2(Math.max(total - paidUs - paidGift, 0)))}</span></div></div><div class="small" style="opacity:.92;margin-top:8px">Parte dos noivos ${money(oursTot)}${giftTot ? ` · ${ic('gift', 14)} presentes ${money(giftTot)}` : ''}${sched ? ` · ${money(sched)} a vencer` : ''}</div></div></div>
   <div class="grid g2 section wed-stats">
     ${stat('check', 'Pago', 'pelos noivos', paidUs, 'var(--ok)', ofTotal(paidUs))}
     ${stat('gift', 'Pago', 'pelos presentes', paidGift, 'var(--ok)', ofTotal(paidGift))}
