@@ -499,15 +499,18 @@ async function applySupplierPack(pack, { info, pays, docs, payer, total }) {
         if (!first.receipts.length) first.receipts.push(...await rcs()); if (!first.note && p.note) first.note = p.note; done++;
       } else {
         const rc = await rcs(), per = round2(p.amount / p.n), group = uid(), first = (p.firstDue || addMonths(p.date.slice(0, 7), 1) + p.date.slice(7));
-        for (let i = 0; i < p.n; i++) pays.push({ id: uid(), date: i ? addMonths(first.slice(0, 7), i) + first.slice(7) : first, purchase: p.date, amount: i < p.n - 1 ? per : round2(p.amount - per * (p.n - 1)), by, method: 'cartao', cardName: p.cardName || '', note: i ? '' : (p.note || ''), inst: { k: i + 1, n: p.n, group }, receipts: i ? [] : rc });
+        for (let i = 0; i < p.n; i++) { const nid = uid(); used.add(nid); pays.push({ id: nid, date: i ? addMonths(first.slice(0, 7), i) + first.slice(7) : first, purchase: p.date, amount: i < p.n - 1 ? per : round2(p.amount - per * (p.n - 1)), by, method: 'cartao', cardName: p.cardName || '', note: i ? '' : (p.note || ''), inst: { k: i + 1, n: p.n, group }, receipts: i ? [] : rc }); }
         added++;
       }
       continue;
     }
-    const cand = pays.filter(x => !used.has(x.id) && near(x.amount, p.amount) && ((x.status === 'apagar') === (p.status === 'apagar'))).sort((a, b) => (b.date === p.date) - (a.date === p.date) || (!b.date) - (!a.date))[0];
+    const cand = pays.filter(x => !used.has(x.id) && near(x.amount, p.amount) && ((x.status === 'apagar') === (p.status === 'apagar')) && !(x.date && x.date !== p.date && (pack.payments || []).some(q => q !== p && q.date === x.date && near(q.amount, x.amount)))).sort((a, b) => (b.date === p.date) - (a.date === p.date) || (!b.date) - (!a.date))[0];
     if (cand) { used.add(cand.id); if (!cand.date) cand.date = p.date; if (!cand.method) cand.method = p.method; if (!cand.cardName && p.cardName) cand.cardName = p.cardName; if (!cand.receipts.length) cand.receipts.push(...await rcs()); if (!cand.note && p.note) cand.note = p.note; done++; }
-    else { pays.push({ id: uid(), date: p.date, amount: p.amount, by, method: p.method || '', cardName: p.cardName || '', note: p.note || '', ...(p.status === 'apagar' ? { status: 'apagar' } : {}), receipts: await rcs() }); added++; }
+    else { const nid = uid(); used.add(nid); pays.push({ id: nid, date: p.date, amount: p.amount, by, method: p.method || '', cardName: p.cardName || '', note: p.note || '', ...(p.status === 'apagar' ? { status: 'apagar' } : {}), receipts: await rcs() }); added++; }
   }
+  if (pack.totalValue && newTotal == null && total && !near(total, pack.totalValue)) notes.push(`Atenção: no app o valor contratado é ${money(total)}, mas os documentos dizem ${money(pack.totalValue)}. Não mudei; confira.`);
+  const extra = pays.filter(x => !used.has(x.id) && !(pack.payments || []).some(p => near(p.amount, x.amount)) && !x.inst);
+  if (extra.length && (pack.payments || []).length) notes.push(`Atenção: no app há ${extra.length === 1 ? 'um pagamento' : extra.length + ' pagamentos'} que não aparece${extra.length === 1 ? '' : 'm'} nos documentos (${extra.map(x => `${money(x.amount)}${x.date ? ' em ' + dateBR(x.date) : ''}`).join(', ')}). Ficou como estava; confira.`);
   if (done) notes.push(`${done} pagamentos já estavam lançados: completei data, forma de pagamento e comprovante onde faltava, sem duplicar.`);
   if (added) notes.push(`${added} pagamentos novos lançados.`);
   return { pays, docs, info, total: newTotal, notes };
