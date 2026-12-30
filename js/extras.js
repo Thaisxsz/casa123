@@ -459,11 +459,63 @@ function readPayForm(m, k, { preview = false, receipts = [] } = {}) {
   const first = firstDate.slice(0, 7);
   return Array.from({ length: n }, (_, i) => ({ id: uid(), date: i === 0 ? firstDate : dueDateOf(cc, addMonths(first, i)), purchase: date, amount: i < n - 1 ? per : round2(amount - per * (n - 1)), by, method, cardName, inst: n > 1 ? { k: i + 1, n, group } : null, receipts: i === 0 ? receipts : [] }));
 }
+const W_INFO = [['place', '#w-place'], ['address', '#w-addr'], ['phone', '#w-phone'], ['whats', '#w-whats'], ['insta', '#w-insta'], ['site', '#w-site'], ['email', '#w-email'], ['contact', '#w-contact']];
+const wInfoRead = m => Object.fromEntries(W_INFO.map(([k, sel]) => [k, val(m, sel).trim()]));
+const digits = t => String(t || '').replace(/\D/g, '');
+function wLinksHTML(x) {
+  const out = [], tel = digits(x.phone), wa = digits(x.whats), ig = String(x.insta || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '');
+  if (tel.length >= 8) out.push(`<a class="btn sm line" href="tel:+${tel.length <= 11 ? '55' + tel : tel}">${ic('phone', 15)} Ligar</a>`);
+  if (wa.length >= 10) out.push(`<a class="btn sm line" href="https://wa.me/${wa.length <= 11 ? '55' + wa : wa}" target="_blank" rel="noopener">${ic('smartphone', 15)} WhatsApp</a>`);
+  if (/^[\w.]{1,30}$/.test(ig)) out.push(`<a class="btn sm line" href="https://www.instagram.com/${ig}/" target="_blank" rel="noopener">${ic('external-link', 15)} @${esc(ig)}</a>`);
+  if (/^https:\/\/[^\s"<>]+$/.test(x.site || '')) out.push(`<a class="btn sm line" href="${esc(x.site)}" target="_blank" rel="noopener">${ic('external-link', 15)} Site</a>`);
+  if ((x.address || '').length > 6) out.push(`<a class="btn sm line" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.address)}" target="_blank" rel="noopener">${ic('external-link', 15)} Mapa</a>`);
+  return out.length ? `<div class="row wrap" style="gap:8px;margin-top:10px">${out.join('')}</div>` : '';
+}
+/* Ficha pronta (arquivo .json gerado fora do app): completa contato, contratos e pagamentos sem duplicar. */
+async function packFile(f) { const blob = await (await fetch(f.data)).blob(); return new File([blob], f.name || 'arquivo', { type: blob.type || f.mime || '' }); }
+async function applySupplierPack(pack, { m, pays, docs, payer, total }) {
+  const notes = [], near = (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.02;
+  pays = pays.map(x => ({ ...x, receipts: [...(x.receipts || [])] })); docs = [...docs];
+  let filled = 0;
+  W_INFO.forEach(([k, sel]) => { const v = pack.info?.[k]; const el = m.querySelector(sel); if (v && el && !el.value.trim()) { el.value = v; filled++; } });
+  if (filled) notes.push(`${filled} dados de contato preenchidos.`);
+  let nd = 0;
+  for (const d of pack.docs || []) { const nm = d.name.replace(/\.[a-z0-9]+$/i, ''); if (docs.some(x => x.name === nm)) continue; docs.push({ id: await addReceipt('casa', await packFile(d)), name: d.name.replace(/\.[a-z0-9]+$/i, '') }); nd++; }
+  if (nd) notes.push(`${nd} contratos e documentos anexados.`);
+  let newTotal = null;
+  if (pack.total && near(total, pack.total.from)) { newTotal = pack.total.to; notes.push(`Valor contratado: ${money(pack.total.from)} → ${money(pack.total.to)} (${pack.total.why}).`); }
+  const used = new Set(); let added = 0, done = 0;
+  for (const p of pack.payments || []) {
+    const rcs = async () => (p.file ? [await addReceipt('casa', await packFile(p.file))] : []);
+    const by = p.by === 'presente-se-houver' ? (payer === 'presente' ? 'presente' : 'casal') : (p.by || 'casal');
+    if (p.n > 1) {
+      let grp = pays.filter(x => x.inst && x.inst.n === p.n && !used.has(x.id));
+      const gid = grp[0]?.inst.group; grp = grp.filter(x => x.inst.group === gid);
+      const same = grp.length && Math.abs(grp.reduce((a, x) => a + x.amount, 0) - p.amount) <= 0.01 * p.n + 0.01 ? grp : pays.filter(x => !x.inst && !used.has(x.id) && near(x.amount, p.amount)).slice(0, 1);
+      if (same.length) {
+        same.forEach(x => { used.add(x.id); if (!x.purchase) x.purchase = p.date; x.method = x.method || 'cartao'; if (!x.cardName && p.cardName) x.cardName = p.cardName; });
+        const first = same.slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''))[0];
+        if (!first.receipts.length) first.receipts.push(...await rcs()); if (!first.note && p.note) first.note = p.note; done++;
+      } else {
+        const rc = await rcs(), per = round2(p.amount / p.n), group = uid(), first = (p.firstDue || addMonths(p.date.slice(0, 7), 1) + p.date.slice(7));
+        for (let i = 0; i < p.n; i++) pays.push({ id: uid(), date: i ? addMonths(first.slice(0, 7), i) + first.slice(7) : first, purchase: p.date, amount: i < p.n - 1 ? per : round2(p.amount - per * (p.n - 1)), by, method: 'cartao', cardName: p.cardName || '', note: i ? '' : (p.note || ''), inst: { k: i + 1, n: p.n, group }, receipts: i ? [] : rc });
+        added++;
+      }
+      continue;
+    }
+    const cand = pays.filter(x => !used.has(x.id) && near(x.amount, p.amount)).sort((a, b) => (b.date === p.date) - (a.date === p.date) || (!b.date) - (!a.date))[0];
+    if (cand) { used.add(cand.id); if (!cand.date) cand.date = p.date; if (!cand.method) cand.method = p.method; if (!cand.cardName && p.cardName) cand.cardName = p.cardName; if (!cand.receipts.length) cand.receipts.push(...await rcs()); if (!cand.note && p.note) cand.note = p.note; done++; }
+    else { pays.push({ id: uid(), date: p.date, amount: p.amount, by, method: p.method || '', cardName: p.cardName || '', note: p.note || '', receipts: await rcs() }); added++; }
+  }
+  if (done) notes.push(`${done} pagamentos já estavam lançados: completei data, forma de pagamento e comprovante onde faltava, sem duplicar.`);
+  if (added) notes.push(`${added} pagamentos novos lançados.`);
+  return { pays, docs, total: newTotal, notes };
+}
 function openWedding(id) {
   if (id) migrateWedding();
   const w = id ? getItem('casa', 'wedding', id) : { what: '', supplier: '', total: 0, notes: '', payments: [], payer: 'casal', v2: true };
   let pays = (w.payments || []).map(x => ({ id: x.id || uid(), by: 'casal', ...x })), payer = w.payer || 'casal';
-  let newRc = [];
+  let newRc = [], docs = (w.docs || []).map(d => (typeof d === 'string' ? { id: d, name: 'Documento' } : d));
   let giftAll = isGift(w) ? (w.giftAmount == null || wGift(w) >= (w.total || 0)) : false;
   const m = openModal(`${modalHead(id ? esc(wName(w)) : 'Novo fornecedor')}<div class="modal-body stack"><div class="fields">
     <label class="field full"><span>Fornecedor</span><input class="input" id="w-sup" value="${esc(w.supplier || '')}" placeholder="Ex.: Buffet Sabor & Arte"></label>
@@ -485,12 +537,24 @@ function openWedding(id) {
       <div class="small muted" style="margin:10px 0 4px">Transações</div>
       <div class="pay-row head"><span>Data</span><span>Quem pagou</span><span>Valor</span><span>Parcela</span><span></span></div>
       <div id="w-pays"></div>
-      <div id="w-sum" style="margin-top:12px"></div></div></div>
+      <div id="w-sum" style="margin-top:12px"></div></div>
+    <div class="card pay-box"><b>Local e contato</b><div id="w-links" class="w-links"></div><div class="fields" style="margin-top:10px">
+      <label class="field full"><span>Nome do local ou empresa</span><input class="input" id="w-place" value="${esc(w.place || '')}" placeholder="Ex.: Atelier ... (razão social, se tiver)"></label>
+      <label class="field full"><span>Endereço</span><input class="input" id="w-addr" value="${esc(w.address || '')}" placeholder="Rua, número, bairro, cidade"></label>
+      <label class="field"><span>Telefone</span><input class="input" id="w-phone" inputmode="tel" value="${esc(w.phone || '')}"></label>
+      <label class="field"><span>WhatsApp</span><input class="input" id="w-whats" inputmode="tel" value="${esc(w.whats || '')}"></label>
+      <label class="field"><span>Instagram</span><input class="input" id="w-insta" value="${esc(w.insta || '')}" placeholder="@perfil"></label>
+      <label class="field"><span>Site</span><input class="input" id="w-site" inputmode="url" value="${esc(w.site || '')}" placeholder="https://"></label>
+      <label class="field"><span>E-mail</span><input class="input" id="w-email" inputmode="email" value="${esc(w.email || '')}"></label>
+      <label class="field"><span>Quem atende</span><input class="input" id="w-contact" value="${esc(w.contact || '')}"></label></div></div>
+    <div class="card pay-box"><div class="row between wrap" style="gap:8px"><b>Contratos e documentos</b><label class="btn sm line">${ic('upload', 16)} Importar ficha pronta<input type="file" id="w-imp" accept=".json,application/json" hidden></label></div>
+      <div id="w-impsum"></div><div id="w-docs" class="w-docs"></div>
+      <label class="rc-add" style="margin-top:8px">${ic('paperclip', 18)}<span>Anexar contrato ou documento</span><input type="file" id="w-docadd" accept="image/*,application/pdf" hidden></label></div></div>
     <div class="modal-foot">${id ? '<button class="btn danger" id="w-del" style="margin-right:auto">Excluir</button>' : ''}<button class="btn line" data-act="close">Cancelar</button><button class="btn" id="w-ok">Salvar</button></div>`);
   const drawPayForm = () => { m.querySelector('#w-pf').innerHTML = payFormHTML('wq', { gift: payer === 'presente', giver: val(m, '#w-giver').trim() }); bindPayForm(m, 'wq'); };
   const draft = () => {
     const total = parseMoney(val(m, '#w-total'));
-    return { ...w, v2: true, entrada: 0, total, payer, giver: val(m, '#w-giver').trim(), giftAmount: payer === 'presente' ? (giftAll ? total : parseMoney(val(m, '#w-gamt'))) : null, payments: pays };
+    return { ...w, v2: true, entrada: 0, total, payer, giver: val(m, '#w-giver').trim(), giftAmount: payer === 'presente' ? (giftAll ? total : parseMoney(val(m, '#w-gamt'))) : null, payments: pays, ...wInfoRead(m), docs };
   };
   const draw = () => {
     const gv = val(m, '#w-giver').trim() || 'Quem deu o presente';
@@ -513,6 +577,9 @@ function openWedding(id) {
       <div class="row between"><b>Falta nós pagarmos</b><b class="num" style="color:${sp.leftUs > 0 ? P_COLOR.devido : 'var(--ok)'}">${money(sp.leftUs)}</b></div>
       ${payer === 'presente' ? `<div class="row between"><b>Falta ${esc(gv)} pagar</b><b class="num" style="color:${sp.leftGift > 0 ? P_COLOR.devido : 'var(--ok)'}">${money(sp.leftGift)}</b></div>` : ''}`;
     m.querySelectorAll('.w-pay').forEach(row => { const x = pays.find(y => y.id === row.dataset.pid); x.receipts = x.receipts || []; bindReceipts(row, 'casa', x.receipts, draw); });
+    m.querySelector('#w-links').innerHTML = wLinksHTML(wInfoRead(m));
+    m.querySelector('#w-docs').innerHTML = docs.map(d => `<div class="w-doc"><button type="button" class="w-doc-open" data-act="rc-view" data-id="${d.id}" data-p="casa">${ic('file-text', 18)}<span>${esc(d.name || 'Documento')}</span></button><button type="button" class="icon-btn" data-docrm="${d.id}" aria-label="Remover documento">${ic('x', 14)}</button></div>`).join('') || '<div class="small muted" style="margin-top:6px">Nenhum documento anexado.</div>';
+    m.querySelectorAll('[data-docrm]').forEach(b => b.addEventListener('click', () => { docs = docs.filter(d => d.id !== b.dataset.docrm); draw(); }));
     const nr = m.querySelector('.w-newrc'); nr.innerHTML = receiptsHTML(newRc, { p: 'casa' }).replace('class="rc-list"', 'class="rc-list sm"'); bindReceipts(nr, 'casa', newRc, draw);
     m.querySelectorAll('[data-paynow]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); const x = pays.find(y => y.id === a.dataset.paynow); delete x.status; x.method = x.method || 'pix'; if (x.date > todayISO()) x.date = todayISO(); toast('Marcado como pago'); draw(); }));
     m.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => {
@@ -525,6 +592,19 @@ function openWedding(id) {
   m.querySelectorAll('#w-payer button').forEach(b => b.addEventListener('click', () => { payer = b.dataset.v; drawPayForm(); draw(); }));
   m.querySelectorAll('#w-gall button').forEach(b => b.addEventListener('click', () => { giftAll = b.dataset.v === '1'; if (!giftAll && !parseMoney(val(m, '#w-gamt'))) { const t = parseMoney(val(m, '#w-total')), pd = weddingSplit(draft()).paidUs; if (t > pd) m.querySelector('#w-gamt').value = round2(t - pd).toLocaleString('pt-BR', { minimumFractionDigits: 2 }); } draw(); }));
   ['#w-total', '#w-gamt', '#w-giver'].forEach(s => m.querySelector(s).addEventListener('input', draw));
+  ['#w-phone', '#w-whats', '#w-insta', '#w-site', '#w-addr'].forEach(s => m.querySelector(s).addEventListener('change', draw));
+  m.querySelector('#w-docadd').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { toast('Guardando documento…'); docs.push({ id: await addReceipt('casa', f), name: f.name.replace(/\.[a-z0-9]+$/i, '') }); toast('Documento anexado'); draw(); } catch (err) { toast(err.message || 'Não consegui anexar o arquivo'); } });
+  m.querySelector('#w-imp').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const pack = JSON.parse(await f.text()); if (pack?.type !== 'casa123-ficha-fornecedor') throw new Error('Esse arquivo não é uma ficha do Casa 123');
+      toast('Importando a ficha…');
+      const r = await applySupplierPack(pack, { m, pays, docs, payer, total: parseMoney(val(m, '#w-total')) });
+      pays = r.pays; docs = r.docs; if (r.total != null) m.querySelector('#w-total').value = r.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+      m.querySelector('#w-impsum').innerHTML = `<div class="gift-sum" style="margin-top:10px"><b>Ficha importada. Confira e toque em Salvar.</b>${r.notes.map(n => `<span>${esc(n)}</span>`).join('')}</div>`;
+      draw(); toast('Ficha importada');
+    } catch (err) { toast(err.message || 'Não consegui ler o arquivo'); }
+  });
   m.querySelector('#w-padd').addEventListener('click', () => {
     const list = readPayForm(m, 'wq', { receipts: [...newRc] }); if (!list) return;
     pays.push(...list); newRc = [];
