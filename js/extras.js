@@ -356,10 +356,10 @@ VIEWS.casamento = () => {
   const stat = (icon, top, who, v, color, sub) => `<div class="card stat"><div class="label"><span class="dot-ic">${ic(icon)}</span><span class="wl"><b>${top}</b><span>${who}</span></span></div><div class="val num" style="color:${color}">${money(v)}</div><div class="sub">${sub}</div></div>`;
   return `<div class="card hero"><div class="label">${ic('rings')} Total do casamento</div><div class="big num">${money(total)}</div><div class="hero-pct"><div>${ic('check', 15)} <b>${total ? pct((paidUs + paidGift) / total * 100) : '0%'}</b> já pago <span class="num">${money(paidUs + paidGift)}</span></div><div>${ic('hourglass', 15)} <b>${total ? pct(round2(Math.max(total - paidUs - paidGift, 0)) / total * 100) : '0%'}</b> falta pagar <span class="num">${money(round2(Math.max(total - paidUs - paidGift, 0)))}</span></div></div><div class="small" style="opacity:.92;margin-top:8px">Parte dos noivos ${money(oursTot)}${giftTot ? ` · ${ic('gift', 14)} presentes ${money(giftTot)}` : ''}${sched ? ` · ${money(sched)} a vencer` : ''}</div></div>
   <div class="grid g2 section wed-stats">
-    ${stat('check', 'Pago', 'noivos', paidUs, 'var(--ok)', ofTotal(paidUs))}
-    ${stat('gift', 'Pago', 'presentes', paidGift, 'var(--ok)', ofTotal(paidGift))}
-    ${stat('hourglass', 'A pagar', 'noivos', leftUs, RED, ofTotal(leftUs))}
-    ${stat('gift', 'A pagar', 'presentes', leftGift, RED, ofTotal(leftGift))}
+    ${stat('check', 'Pago', 'pelos noivos', paidUs, 'var(--ok)', ofTotal(paidUs))}
+    ${stat('gift', 'Pago', 'pelos presentes', paidGift, 'var(--ok)', ofTotal(paidGift))}
+    ${stat('hourglass', 'Falta pagar', 'dos noivos', leftUs, RED, ofTotal(leftUs))}
+    ${stat('gift', 'Falta pagar', 'dos presentes', leftGift, RED, ofTotal(leftGift))}
   </div>
   <div class="card section"><div class="card-title"><h3>Fornecedores</h3><div class="row wrap"><button class="btn sm line" data-act="wed-import">${ic('upload')} Importar planilha</button><button class="btn sm" data-act="wed-edit">+ Adicionar fornecedor</button></div></div>
     ${items.length ? `<div class="wed-row v3 head"><span>Fornecedor</span><span>Descrição</span><span class="r">Total</span><span class="r">Já pago</span><span class="r">Falta</span><span></span></div>

@@ -285,7 +285,32 @@ const openContact = id => openForm({ title: id ? 'Contato' : 'Novo contato', col
 const openInfo = id => openForm({ title: id ? 'Anotação' : 'Nova anotação', coll: 'contacts', item: id ? getItem(C, 'contacts', id) : { kind: 'info' }, fields: [{ k: 'name', label: 'Título', full: true, ph: 'Ex.: Wi-Fi' }, { k: 'text', label: 'Texto', type: 'textarea', rows: 5, ph: 'Rede: …\nSenha: …' }] });
 
 /* ---------------- contas da casa (usa os gastos fixos da casa) ---------------- */
-VIEWS.contas = () => VIEWS.fixos(C);
+const BILL_SUG = [['Energia elétrica', 'consumo'], ['Água', 'consumo'], ['Gás', 'consumo'], ['Internet', 'consumo'], ['Condomínio', 'outros'], ['Aluguel', 'outros'], ['IPTU', 'outros'], ['Celular', 'consumo'], ['Streaming', 'assinatura']];
+function billRow(x) {
+  const { f } = x, ym = UI.month, n = fixedNumber(f, ym), paid = x.s === 'pago', dd = paid ? 0 : daysTo(x.due);
+  const pill = paid ? pillHTML(`Paga em ${dateBR(x.tx.date).slice(0, 5)}`, 'ok') : x.s === 'atrasado' ? pillHTML(dd === -1 ? 'Venceu ontem' : `Atrasada ${-dd} dias`, 'late') : pillHTML(dd === 0 ? 'Vence hoje' : dd === 1 ? 'Vence amanhã' : `Vence em ${dd} dias`, dd <= 5 ? 'pend' : 'gray');
+  return `<div class="row-item bill ${paid ? 'is-paid' : ''}"><span class="dot-ic">${ic((FIXED_GROUPS[f.group] || FIXED_GROUPS.outros).icon, 17)}</span>
+    <div class="grow" data-act="fixed-edit" data-id="${f.id}" role="button" tabindex="0"><div class="ri-t">${esc(f.name)}</div><div class="ri-s">Vence dia ${f.dueDay}${n ? ` · parcela ${n}/${f.financing.total}` : ''}${f.split?.length ? ` · dividida com ${esc(f.split.map(s => s.name).join(', '))}` : ''}</div></div>
+    <div class="bill-r"><b class="num">${money(paid ? x.tx.amount : fixedMyShare(f))}</b>${!paid && f.split?.length ? `<span class="ri-s">sua parte de ${money(f.amount)}</span>` : ''}${pill}</div>
+    ${paid ? `<button class="icon-btn" title="Desfazer pagamento" aria-label="Desfazer pagamento" data-act="fixed-unpay" data-id="${f.id}">${ic('undo-2', 17)}</button>` : `<button class="btn sm" data-act="fixed-pay" data-id="${f.id}">Pagar</button>`}</div>`;
+}
+VIEWS.contas = () => {
+  const ym = UI.month, mName = MONTHS[Number(ym.slice(5)) - 1];
+  const list = all(C, 'fixed').filter(f => fixedActiveIn(f, ym)).map(f => ({ f, ...fixedStatus(f, ym, C) }));
+  const pend = list.filter(x => x.s !== 'pago').sort((a, b) => a.due.localeCompare(b.due)), paid = list.filter(x => x.s === 'pago');
+  const late = pend.filter(x => x.s === 'atrasado');
+  const have = new Set(all(C, 'fixed').map(f => f.name.toLowerCase()));
+  const sug = BILL_SUG.filter(([n]) => !have.has(n.toLowerCase()));
+  return `<div class="kpis">
+    <div class="card kpi"><span>Contas de ${mName}</span><b class="num">${money(sum(list, x => (x.s === 'pago' ? x.tx.amount : x.f.amount)))}</b><small>${list.length} ${list.length === 1 ? 'conta' : 'contas'}</small></div>
+    <div class="card kpi"><span>Já pago</span><b class="num pos">${money(sum(paid, x => x.tx.amount))}</b><small>${paid.length} de ${list.length} pagas</small></div>
+    <div class="card kpi"><span>Falta pagar</span><b class="num" style="color:${late.length ? '#B42318' : '#8A5A00'}">${money(sum(pend, x => fixedMyShare(x.f)))}</b><small>${late.length ? `${late.length} atrasada${late.length > 1 ? 's' : ''}` : pend.length ? `próxima: ${esc(pend[0].f.name)}, ${whenTxt(pend[0].due).toLowerCase()}` : 'tudo pago'}</small></div></div>
+  <div class="card section"><div class="card-title"><h3>A pagar em ${mName}</h3><button class="btn sm" data-act="fixed-new">${ic('plus', 16)} Conta</button></div>
+    ${pend.length ? pend.map(billRow).join('') : `<div class="empty">${ic('circle-check', 28)}<div>${list.length ? 'Todas as contas do mês estão pagas.' : 'Cadastre as contas da casa: luz, água, internet, condomínio…'}</div></div>`}
+    ${sug.length ? `<div class="sub-h">Adicionar rápido</div><div class="chips">${sug.map(([n, g]) => `<button class="chip" data-act="fixed-new" data-g="${g}" data-name="${n}">+ ${n}</button>`).join('')}</div>` : ''}</div>
+  ${paid.length ? `<div class="card section"><div class="card-title"><h3>Pagas</h3><span class="muted small">${paid.length}</span></div>${paid.map(billRow).join('')}</div>` : ''}
+  ${splitBoard(C)}`;
+};
 VIEWS.extrato = () => VIEWS.transacoes(C);
 const billsOpen = ym => all(C, 'fixed').filter(f => fixedActiveIn(f, ym)).map(f => ({ f, ...fixedStatus(f, ym, C) })).filter(x => x.s !== 'pago').sort((a, b) => a.due.localeCompare(b.due));
 
@@ -311,7 +336,7 @@ VIEWS.inicio = () => {
     ${tile('receitas', 'chef-hat', 'Receitas', String(all(C, 'recipes').length), 'receitas guardadas')}
     ${tile('manutencao', 'wrench', 'Manutenção', mt.length ? esc(mt[0].name) : 'Em dia', mt.length ? (maintState(mt[0]) === 'late' ? 'atrasada' : `até ${dateBR(maintNext(mt[0]))}`) : 'nada nos próximos 30 dias', mt.length && maintState(mt[0]) === 'late' ? 'neg' : '')}
   </div>
-  ${bills.length ? `<div class="card section"><div class="card-title"><h3>Próximas contas</h3><button class="btn sm ghost" data-act="nav" data-v="contas">Ver todas</button></div>${bills.slice(0, 4).map(fixedRow).join('')}</div>` : ''}
+  ${bills.length ? `<div class="card section"><div class="card-title"><h3>Próximas contas</h3><button class="btn sm ghost" data-act="nav" data-v="contas">Ver todas</button></div>${bills.slice(0, 4).map(billRow).join('')}</div>` : ''}
   ${splitBoard(C)}`;
 };
 
@@ -321,6 +346,9 @@ VIEWS.ajustes = () => {
   let html = ORIG_PERFIL(C);
   const a = html.indexOf('<div class="card"><h3>Perfis</h3>'), b = html.indexOf('<div class="card"><h3>Sincronização');
   if (a >= 0 && b > a) html = html.slice(0, a) + html.slice(b);
+  const l1 = html.indexOf('<div class="card"><div class="card-title"><h3>Lojas cadastradas'), l2 = html.indexOf('<div class="card"><h3>Backup');
+  if (l1 >= 0 && l2 > l1) html = html.slice(0, l1) + html.slice(l2);
+  html = html.replace('Os perfis pessoais continuam criptografados dentro dela.', 'Guarda tudo da casa em um arquivo.').replace('<h3>Categorias</h3>', '<h3>Categorias dos gastos</h3>');
   return html.replace('<div class="grid g2">', `<div class="grid g2">
     <div class="card"><h3>Proteção</h3><p class="small muted">Um PIN opcional para abrir o app neste aparelho.</p><button class="btn sm" data-act="casa-pin">${kvGet(C, 'casaPin', null) ? 'Trocar ou remover o PIN' : 'Criar PIN da casa'}</button></div>
     <div class="card"><h3>Finanças pessoais</h3><p class="small muted">Os perfis pessoais da Thaís e do Rômulo saíram do app, mas nada foi apagado: os dados continuam guardados neste aparelho e na nuvem, protegidos pelo PIN de cada um. Se precisar consultar, abra a versão antiga.</p><a class="btn sm line" href="./antigo/">${ic('external-link', 16)} Abrir a versão antiga</a></div>`);
