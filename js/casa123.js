@@ -407,3 +407,87 @@ document.addEventListener('keydown', e => {
 document.addEventListener('input', e => {
   if (e.target.dataset.input === 'rq') { UI.rq = e.target.value; const pos = e.target.selectionStart; render(); const i = $('[data-input=rq]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
 });
+
+/* ---------------- conta da casa (um e-mail e uma senha para os dois) ----------------
+   Usa o login por e-mail do Supabase. A conta guarda só o código da casa (nos dados do usuário);
+   os dados continuam no mesmo lugar. A senha não fica salva no aparelho. */
+const newHouseholdCode = () => randB64(15).replace(/[+/=]/g, '').slice(0, 18);
+async function authCall(path, body, token, method = 'POST') {
+  const c = Sync.cfg();
+  const r = await fetch(`${c.url}/auth/v1/${path}`, { method, headers: { apikey: c.key, 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const m = String(j.msg || j.error_description || j.message || j.error || '').toLowerCase();
+    throw new Error(m.includes('invalid login') ? 'E-mail ou senha incorretos.' : m.includes('not confirmed') ? 'Falta confirmar o e-mail: abra a mensagem que chegou na caixa de entrada (ou no spam) e toque no link.'
+      : m.includes('already') ? 'Esse e-mail já tem conta. Use Entrar.' : m.includes('password') ? 'A senha precisa ter pelo menos 6 caracteres.' : m.includes('rate') || r.status === 429 ? 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.' : (j.msg || j.message || 'Não deu certo. Tente de novo.'));
+  }
+  return j;
+}
+function switchHousehold(hh) {
+  const old = LS.get('household', '');
+  if (old && old !== hh) { LS.set('env-backup:' + old, { thais: LS.get('env:thais', null), romulo: LS.get('env:romulo', null), at: Date.now() }); PEOPLE.forEach(p => DB.pending.delete(p)); }
+  LS.set('household', hh); DB.pending.add('casa'); LS.set('pending', [...DB.pending]);
+}
+async function accountSignIn(email, password) {
+  const j = await authCall('token?grant_type=password', { email, password });
+  let hh = j.user?.user_metadata?.household; const cur = LS.get('household', '');
+  if (!hh) { hh = cur || newHouseholdCode(); await authCall('user', { data: { household: hh } }, j.access_token, 'PUT'); }
+  if (hh !== cur) switchHousehold(hh);
+  LS.set('account', email); LS.set('welcomed', true);
+  await Sync.run(); return true;
+}
+async function accountSignUp(email, password) {
+  const hh = LS.get('household', '') || newHouseholdCode();
+  const j = await authCall('signup?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { email, password, data: { household: hh } });
+  if (!LS.get('household', '')) switchHousehold(hh);
+  LS.set('welcomed', true);
+  if (j.access_token) { LS.set('account', email); await Sync.run(); return 'in'; }
+  LS.set('accountPending', email); return 'confirm';
+}
+function openAccount(mode = 'in') {
+  const pend = LS.get('accountPending', '');
+  const m = openModal(`${modalHead(mode === 'up' ? 'Criar a conta da casa' : 'Entrar com a conta da casa')}<div class="modal-body stack">
+    <p class="small muted">${mode === 'up' ? 'Use o e-mail que vocês dois usam juntos. Crie a conta <b>no aparelho que já tem tudo</b> (o celular): o que está nele vai junto para a conta.' : 'O mesmo e-mail e a mesma senha nos dois celulares e no notebook. Tudo o que estiver neste aparelho se junta ao que já está na conta, sem apagar nada.'}</p>
+    <label class="field"><span>E-mail</span><input class="input" id="ac-email" type="email" autocomplete="username" value="${esc(pend || LS.get('account', ''))}"></label>
+    <label class="field"><span>Senha</span><input class="input" id="ac-pass" type="password" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" minlength="6"></label>
+    ${mode === 'up' ? '<label class="field"><span>Repita a senha</span><input class="input" id="ac-pass2" type="password" autocomplete="new-password"></label>' : ''}
+    <div class="small neg" id="ac-err" role="alert"></div>
+    <button type="button" class="link-btn small" id="ac-swap">${mode === 'up' ? 'Já criamos a conta: entrar' : 'Ainda não temos conta: criar'}</button></div>
+    <div class="modal-foot"><button class="btn line" data-act="close">Cancelar</button><button class="btn" id="ac-ok">${mode === 'up' ? 'Criar conta' : 'Entrar'}</button></div>`, { sm: true });
+  m.querySelector('#ac-swap').addEventListener('click', () => openAccount(mode === 'up' ? 'in' : 'up'));
+  const go = async () => {
+    const email = val(m, '#ac-email').trim().toLowerCase(), pass = val(m, '#ac-pass'), err = m.querySelector('#ac-err'), btn = m.querySelector('#ac-ok');
+    err.textContent = '';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = 'Confira o e-mail.'; return; }
+    if (pass.length < 6) { err.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
+    if (mode === 'up' && pass !== val(m, '#ac-pass2')) { err.textContent = 'As duas senhas estão diferentes.'; return; }
+    btn.disabled = true; btn.textContent = 'Aguarde…';
+    try {
+      if (mode === 'up') {
+        const r = await accountSignUp(email, pass);
+        closeModal(); render();
+        if (r === 'confirm') confirmModal(`Conta criada! Enviamos um e-mail para <b>${esc(email)}</b>. Abra a mensagem e toque no link para confirmar. Depois entre aqui e no outro aparelho com o e-mail e a senha.`, 'Entendi', () => {}, false);
+        else toast('Conta criada e conectada');
+      } else { await accountSignIn(email, pass); LS.del('accountPending'); closeModal(); toast('Conectado à conta da casa'); render(); }
+    } catch (e) { err.textContent = e.message || 'Não deu certo. Tente de novo.'; btn.disabled = false; btn.textContent = mode === 'up' ? 'Criar conta' : 'Entrar'; }
+  };
+  m.querySelector('#ac-ok').addEventListener('click', go);
+  m.querySelector('#ac-pass').addEventListener('keydown', e => { if (e.key === 'Enter' && mode === 'in') go(); });
+  setTimeout(() => m.querySelector(pend || LS.get('account', '') ? '#ac-pass' : '#ac-email')?.focus(), 30);
+}
+const accountCardHTML = () => {
+  const acc = LS.get('account', ''), pend = LS.get('accountPending', '');
+  return `<div class="card"><h3>Conta da casa</h3>${acc
+    ? `<p class="small muted">Conectado como <b>${esc(acc)}</b>. Nos outros aparelhos, é só entrar com o mesmo e-mail e senha.</p><button class="btn sm line" data-act="acc-out">Esquecer a conta neste aparelho</button>`
+    : `<p class="small muted">${pend ? `Falta confirmar o e-mail <b>${esc(pend)}</b>: toque no link que chegou e depois entre.` : 'Um e-mail e uma senha para vocês dois. Entrando com a mesma conta, celulares e notebook mostram sempre as mesmas informações.'}</p>
+      <div class="row wrap"><button class="btn sm" data-act="acc-in">Entrar</button><button class="btn sm line" data-act="acc-up">Criar a conta</button></div>`}</div>`;
+};
+const AJUSTES_V1 = VIEWS.ajustes;
+VIEWS.ajustes = () => AJUSTES_V1().replace('<div class="grid g2">', `<div class="grid g2">${accountCardHTML()}`);
+Object.assign(ACTIONS, {
+  'acc-in': () => openAccount('in'), 'acc-up': () => openAccount('up'),
+  'acc-out': () => confirmModal('Esquecer a conta neste aparelho? Os dados continuam aqui e na nuvem, e o aparelho continua sincronizando.', 'Esquecer', () => { LS.del('account'); }, false),
+  'welcome-login': () => { render(); openAccount('in'); },
+});
+const WELCOME_V1 = welcomeScreen;
+welcomeScreen = () => WELCOME_V1().replace('<div class="stack" style="margin-top:22px;text-align:left">', '<div class="stack" style="margin-top:22px;text-align:left"><button class="btn block" data-act="welcome-login">Entrar com o e-mail da casa</button>');
