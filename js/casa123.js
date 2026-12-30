@@ -206,7 +206,7 @@ function openRecipe(id) {
 const ENX_TYPES = ['Eletro', 'Eletrônico', 'Móvel', 'Utensílio', 'Cama, mesa e banho', 'Decoração', 'Limpeza e organização', 'Outro'];
 const ENX_PRIO = [['alta', 'Precisa já'], ['media', 'Logo'], ['baixa', 'Pode esperar']];
 const enx = () => all(C, 'enxoval');
-const enxCost = i => (Number(i.status === 'comprado' ? (i.paid || i.price) : i.price) || 0) * (Number(i.qty) || 1);
+const enxCost = i => (i.gift && i.status === 'comprado' ? 0 : Number(i.status === 'comprado' ? (i.paid || i.price) : i.price) || 0) * (Number(i.qty) || 1);
 VIEWS.enxoval = () => {
   const items = enx(), room = UI.er || '', st = UI.es || 'todos';
   const list = items.filter(i => (!room || i.room === room) && (st === 'todos' || i.status === st || (st === 'quero' && i.status !== 'comprado'))).sort((a, b) => (a.status === 'comprado') - (b.status === 'comprado') || ['alta', 'media', 'baixa'].indexOf(a.prio || 'media') - ['alta', 'media', 'baixa'].indexOf(b.prio || 'media') || a.name.localeCompare(b.name));
@@ -214,16 +214,16 @@ VIEWS.enxoval = () => {
   const rooms = ROOMS.filter(r => items.some(i => i.room === r));
   return `<div class="grid g3">
     <div class="card hero"><div class="label">Enxoval</div><div class="big">${bought.length} de ${items.length}</div><div class="small">itens comprados</div><div class="hero-bar"><i style="width:${items.length ? Math.round(bought.length / items.length * 100) : 0}%"></i></div></div>
-    <div class="card stat"><div class="label">${ic('check', 16)} Já compramos</div><div class="val num pos">${money(sum(bought, enxCost))}</div><div class="sub">${bought.length} itens</div></div>
-    <div class="card stat"><div class="label">${ic('hourglass', 16)} Falta comprar</div><div class="val num" style="color:#8A5A00">${money(sum(left, enxCost))}</div><div class="sub">${left.length} itens${left.some(i => !i.price) ? ', alguns sem preço' : ''}</div></div></div>
-  <div class="card section"><div class="card-title"><div class="tabs">${[['todos', 'Todos'], ['quero', 'Falta comprar'], ['comprado', 'Comprados']].map(([k, l]) => `<button class="${st === k ? 'active' : ''}" data-act="en-st" data-v="${k}">${l}</button>`).join('')}</div><button class="btn sm" data-act="en-new">${ic('plus', 16)} Item</button></div>
-    ${rooms.length > 1 ? `<div class="chips" style="margin-bottom:12px">${[['', 'Casa toda'], ...rooms.map(r => [r, r])].map(([k, l]) => `<button class="chip ${room === k ? 'active' : ''}" data-act="en-room" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div>` : ''}
-    <div class="cards-grid">${list.map(i => `<div class="ecard ${i.status === 'comprado' ? 'is-done' : ''}">${photoHTML(i.photos, 'ecard-ph')}
+    <div class="card stat"><div class="label">Já compramos</div><div class="val num pos">${money(sum(bought, enxCost))}</div><div class="sub">${bought.length} itens</div></div>
+    <div class="card stat"><div class="label">Falta comprar</div><div class="val num" style="color:#8A5A00">${money(sum(left, enxCost))}</div><div class="sub">${left.length} itens${left.some(i => !i.price) ? ', alguns sem preço' : ''}</div></div></div>
+  <div class="card section"><div class="card-title"><div class="tabs">${[['todos', 'Todos'], ['quero', 'Falta comprar'], ['comprado', 'Comprados']].map(([k, l]) => `<button class="${st === k ? 'active' : ''}" data-act="en-st" data-v="${k}">${l}</button>`).join('')}</div><div class="row" style="gap:8px"><button class="btn sm line" data-act="en-gifts">${ic('gift', 16)} Lista de presentes</button><button class="btn sm" data-act="en-new">${ic('plus', 16)} Item</button></div></div>
+    ${rooms.length > 1 ? `<div class="chips" style="margin-bottom:12px">${[['', 'Todos os cômodos'], ...rooms.map(r => [r, r])].map(([k, l]) => `<button class="chip ${room === k ? 'active' : ''}" data-act="en-room" data-v="${esc(k)}">${esc(l)}</button>`).join('')}</div>` : ''}
+    <div class="cards-grid">${list.map(i => `<div class="ecard ${i.status === 'comprado' ? 'is-done' : ''}">${!(i.photos && i.photos.length) && giftImg(i) ? `<span class="ecard-ph"><img src="${esc(giftImg(i))}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>` : photoHTML(i.photos, 'ecard-ph')}
       <div class="ecard-b" data-act="en-edit" data-id="${i.id}" role="button" tabindex="0"><div class="row between" style="gap:6px"><b>${esc(i.name)}</b>${i.status === 'comprado' ? pillHTML('Comprado', 'ok') : i.prio === 'alta' ? pillHTML('Precisa já', 'late') : ''}</div>
         <div class="muted small">${[i.brand && esc(i.brand), i.model && esc(i.model)].filter(Boolean).join(' · ') || '&nbsp;'}</div>
-        <div class="muted small">${[i.room, i.type, i.store].filter(Boolean).map(esc).join(' · ')}</div>
+        <div class="muted small">${[i.room, i.type, i.store].filter(Boolean).map(esc).join(' · ')}</div>${i.gift ? `<div class="gift-tag">${ic('gift', 13)} Lista de presentes</div>` : ''}
         <div class="row between" style="margin-top:6px"><b class="num">${enxCost(i) ? money(enxCost(i)) : '<span class="muted">sem preço</span>'}</b>${Number(i.qty) > 1 ? `<span class="small muted">${i.qty} un.</span>` : ''}</div></div>
-      <div class="ecard-f">${/^https:\/\//.test(i.link || '') ? `<a class="icon-btn" href="${esc(i.link)}" target="_blank" rel="noopener" aria-label="Abrir link do produto">${ic('external-link', 16)}</a>` : '<span></span>'}<button class="btn sm ${i.status === 'comprado' ? 'line' : ''}" data-act="en-tog" data-id="${i.id}">${i.status === 'comprado' ? 'Desfazer' : 'Comprei'}</button></div></div>`).join('') || `<div class="empty" style="grid-column:1/-1">${ic('sofa', 30)}<div>${items.length ? 'Nada aqui.' : 'Anote tudo o que a casa nova precisa: eletros, móveis, utensílios, com a marca que vocês querem, foto, link e preço.'}</div></div>`}</div>
+      <div class="ecard-f">${/^https:\/\//.test(i.link || '') ? `<a class="icon-btn" href="${esc(i.link)}" target="_blank" rel="noopener" aria-label="Abrir link do produto">${ic('external-link', 16)}</a>` : '<span></span>'}<button class="btn sm ${i.status === 'comprado' ? 'line' : ''}" data-act="en-tog" data-id="${i.id}">${i.status === 'comprado' ? 'Desfazer' : i.gift ? 'Ganhamos' : 'Comprei'}</button></div></div>`).join('') || `<div class="empty" style="grid-column:1/-1">${ic('sofa', 30)}<div>${items.length ? 'Nada aqui.' : 'Anote tudo o que a casa nova precisa: eletros, móveis, utensílios, com a marca que vocês querem, foto, link e preço.'}</div></div>`}</div>
     ${!items.length ? `<div class="sub-h">Sugestões</div><div class="chips">${['Geladeira', 'Fogão', 'Micro-ondas', 'Máquina de lavar', 'Aspirador', 'Air fryer', 'Liquidificador', 'Jogo de panelas', 'Jogo de cama', 'Toalhas', 'Sofá', 'Cama'].map(s => `<button class="chip" data-act="en-sug" data-n="${s}">+ ${s}</button>`).join('')}</div>` : ''}</div>`;
 };
 function openEnx(id, name) {
@@ -241,6 +241,91 @@ function openEnx(id, name) {
       { k: 'photos', label: 'Fotos do produto', type: 'photos' },
       { k: 'notes', label: 'Observações', type: 'textarea', rows: 2 }],
     prepare: x => { if (x.status === 'comprado' && !x.boughtAt) x.boughtAt = todayISO(); return x; } });
+}
+
+/* ---------------- importar a lista de presentes do site do casamento (casar.com) ----------------
+   O app lê a página pública de presentes direto do aparelho; nada da lista fica guardado no código. */
+const GIFT_HOST = 'noivos.casar.com';
+const giftImg = i => (typeof i.imgUrl === 'string' && i.imgUrl.startsWith('https://' + GIFT_HOST + '/thumb/') ? i.imgUrl : '');
+const GIFT_SKIP = /caixa surpresa|\bcota|lua de mel|\bvale\b|\bpix\b|dinheiro|contribui|experi[eê]ncia|ajuda para/i;
+function giftUrlOf(txt) {
+  let u; try { u = new URL(String(txt || '').trim()); } catch { return ''; }
+  if (u.protocol !== 'https:' || u.hostname !== GIFT_HOST) return '';
+  const slug = u.pathname.split('/').filter(Boolean)[0]; if (!slug || !/^[\w-]+$/.test(slug)) return '';
+  return `https://${GIFT_HOST}/${slug}/presentes`;
+}
+function jsonAt(txt, start) { // lê um array JSON começando em txt[start] === '['
+  let depth = 0, str = false, esc2 = false;
+  for (let k = start; k < txt.length; k++) {
+    const ch = txt[k];
+    if (str) { if (esc2) esc2 = false; else if (ch === '\\') esc2 = true; else if (ch === '"') str = false; continue; }
+    if (ch === '"') str = true; else if (ch === '[' || ch === '{') depth++; else if (ch === ']' || ch === '}') { depth--; if (!depth) return JSON.parse(txt.slice(start, k + 1)); }
+  }
+  throw new Error('fim');
+}
+function parseGifts(html) {
+  const t = html.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  const k = t.indexOf('setGiftsData('); if (k < 0) throw new Error('sem lista');
+  return jsonAt(t, k + 'setGiftsData('.length);
+}
+function giftGuess(name) {
+  const n = name.toLowerCase(), has = (...w) => w.some(x => n.includes(x));
+  let type = 'Utensílio', room = 'Cozinha';
+  if (has('air fryer', 'batedeira', 'cafeteira', 'espremedor', 'grill', 'lava-louça', 'lava louça', 'liquidificador', 'micro-ondas', 'mixer', 'panela de pressão elétrica', 'processador', 'purificador')) type = 'Eletro';
+  if (has('lava e seca', 'máquina de lavar')) { type = 'Eletro'; room = 'Lavanderia'; }
+  if (has('ferro de passar')) { type = 'Eletro'; room = 'Lavanderia'; }
+  if (has('robô aspirador', 'aspirador')) { type = 'Eletro'; room = 'Casa toda'; }
+  if (has('smart tv', 'echo', 'alexa')) { type = 'Eletrônico'; room = 'Sala'; }
+  if (has('fechadura')) { type = 'Eletrônico'; room = 'Casa toda'; }
+  if (has('chuveiro')) { type = 'Eletro'; room = 'Banheiro'; }
+  if (has('sofá')) { type = 'Móvel'; room = 'Sala'; }
+  if (has('edredom', 'lençol', 'jogo de cama')) { type = 'Cama, mesa e banho'; room = 'Quarto'; }
+  if (has('toalha')) { type = 'Cama, mesa e banho'; room = 'Banheiro'; }
+  if (has('kit banheiro')) { type = 'Cama, mesa e banho'; room = 'Banheiro'; }
+  if (has('kit limpeza', 'lixeira', 'escada')) { type = 'Limpeza e organização'; room = has('lixeira') ? 'Cozinha' : 'Casa toda'; }
+  if (has('porta retrato', 'vaso')) { type = 'Decoração'; room = 'Sala'; }
+  const brand = (name.match(/\b(Electrolux|Tramontina|Wolff|Lyor|LYOR|Samsung|Xiaomi|Philco|Polishop|Lorenzetti|Ezviz|Amazon|Oxford|Smart WD11T)\b/i) || [])[1] || '';
+  return { type, room, brand: brand && brand !== 'Smart WD11T' ? brand[0].toUpperCase() + brand.slice(1).toLowerCase().replace('lyor', 'Lyor') : '' };
+}
+function openGiftImport() {
+  const saved = kvGet(C, 'giftUrl', '');
+  const m = openModal(`${modalHead('Lista de presentes')}<div class="modal-body stack">
+    <p class="muted small">Cole o link do site do casamento. O app lê a página de presentes e mostra o que vai entrar no enxoval antes de salvar. Nada muda no site.</p>
+    <label class="field"><span>Link do site</span><input class="input" id="gf-url" inputmode="url" placeholder="https://noivos.casar.com/..." value="${esc(saved)}"></label>
+    <div id="gf-out"></div></div>
+    <div class="modal-foot"><button class="btn line" data-act="close">Cancelar</button><button class="btn" id="gf-go">Buscar presentes</button></div>`);
+  let found = null;
+  const go = m.querySelector('#gf-go'), out = m.querySelector('#gf-out');
+  go.addEventListener('click', async () => {
+    if (found) return importGifts(found.filter((g, n) => m.querySelector(`#gf-c${n}`)?.checked));
+    const url = giftUrlOf(m.querySelector('#gf-url').value);
+    if (!url) { out.innerHTML = `<div class="confirm-banner">Esse link não parece ser do site do casamento (noivos.casar.com).</div>`; return; }
+    go.disabled = true; go.textContent = 'Buscando...';
+    try {
+      const r = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error(r.status);
+      const raw = parseGifts(await r.text());
+      kvSet(C, 'giftUrl', url);
+      const have = enx(), srcs = new Set(have.map(i => i.src).filter(Boolean)), names = new Set(have.filter(i => !i.src).map(i => i.name.trim().toLowerCase()));
+      const skipped = [], dupes = [];
+      found = [];
+      raw.forEach(g => {
+        const name = String(g.nome || '').replace(/\s+/g, ' ').trim(); if (!name) return;
+        if (GIFT_SKIP.test(name)) { skipped.push(name); return; }
+        const src = 'casar:' + g.id;
+        if (srcs.has(src) || names.has(name.toLowerCase())) { dupes.push(name); return; }
+        const img = /^[\w.-]+$/.test(g.img || '') && /^\d+$/.test(g.id_wed || '') ? `https://${GIFT_HOST}/thumb/400x400x1/dados/sitenoivos/wed${g.id_wed}/presentes/${g.img}` : '';
+        found.push({ name, price: Math.round(Number(g.valor_final || g.valor_venda) * 100) / 100 || 0, imgUrl: img, src, ...giftGuess(name) });
+      });
+      out.innerHTML = `<div class="gift-sum"><b>${found.length} presentes para adicionar</b>${dupes.length ? `<span>${dupes.length} já estavam no enxoval e ficam como estão.</span>` : ''}${skipped.length ? `<span>${skipped.length} ficam de fora porque são cotas em dinheiro (${esc(skipped.slice(0, 3).join(', '))}${skipped.length > 3 ? '...' : ''}).</span>` : ''}</div>
+        <div class="gift-list">${found.map((g, n) => `<label class="gift-row"><input type="checkbox" id="gf-c${n}" checked>${g.imgUrl ? `<img src="${esc(g.imgUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="gi">${ic('gift', 16)}</span>`}<span class="grow"><b>${esc(g.name)}</b><small>${esc(g.room)} · ${esc(g.type)}</small></span><b class="num">${money(g.price)}</b></label>`).join('')}</div>`;
+      go.textContent = found.length ? `Adicionar ${found.length} ao enxoval` : 'Nada novo para adicionar'; go.disabled = !found.length;
+    } catch (e) { found = null; go.disabled = false; go.textContent = 'Buscar presentes'; out.innerHTML = `<div class="confirm-banner">Não consegui ler a lista agora. Confira o link e a internet e tente de novo.</div>`; }
+  });
+}
+function importGifts(list) {
+  if (!list.length) { closeModal(); return; }
+  list.forEach(g => put(C, 'enxoval', { name: g.name, brand: g.brand, room: g.room, type: g.type, price: g.price, qty: 1, store: '', status: 'quero', prio: 'media', gift: true, src: g.src, imgUrl: g.imgUrl }));
+  closeModal(); UI.view = 'enxoval'; render(); toast(`${list.length} presentes adicionados ao enxoval`);
 }
 
 /* ---------------- manutenção, garantias e contatos ---------------- */
@@ -424,10 +509,12 @@ Object.assign(ACTIONS, {
   'en-tog': d => {
     const i = getItem(C, 'enxoval', d.id); if (!i) return;
     if (i.status === 'comprado') { put(C, 'enxoval', { ...i, status: 'quero' }); render(); return; }
+    if (i.gift) { put(C, 'enxoval', { ...i, status: 'comprado', boughtAt: todayISO(), paid: 0 }); render(); toast(`${i.name}: ganhamos!`); return; }
     const it = put(C, 'enxoval', { ...i, status: 'comprado', boughtAt: todayISO(), paid: i.paid || i.price }); render();
     if (['Eletro', 'Eletrônico'].includes(i.type)) confirmModal(`${esc(i.name)} comprado! Quer cadastrar a garantia e guardar a nota fiscal?`, 'Cadastrar garantia', () => openWarranty(null, it), false);
     else toast(`${i.name}: comprado`);
   },
+  'en-gifts': () => openGiftImport(),
   'mt-new': () => openMaint(), 'mt-sug': d => openMaint(null, d.n, d.e), 'mt-edit': d => openMaint(d.id),
   'mt-done': d => { const m = getItem(C, 'maint', d.id); if (m) { put(C, 'maint', { ...m, last: todayISO() }); toast(`Próxima em ${dateBR(maintNext({ ...m, last: todayISO() }))}`); render(); } },
   'wr-new': () => openWarranty(), 'wr-edit': d => openWarranty(d.id),
