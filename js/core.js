@@ -8,7 +8,7 @@ const PEOPLE = ['thais', 'romulo'];
 const PROFILES = {
   thais: { id: 'thais', name: 'Thaís', short: 'T', private: true },
   romulo: { id: 'romulo', name: 'Rômulo', short: 'R', private: true },
-  casa: { id: 'casa', name: 'Nossa Casa', short: 'C', private: false },
+  casa: { id: 'casa', name: 'Casa 123', short: 'C', private: false },
 };
 const LOCK_AFTER_MS = 3 * 60 * 1000;
 

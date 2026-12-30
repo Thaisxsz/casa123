@@ -7,7 +7,7 @@ function reportView(p) {
   if (!RPT.scope) RPT.scope = p;
   RPT.from = RPT.from || UI.month; RPT.to = RPT.to || UI.month; RPT.year = RPT.year || UI.month.slice(0, 4);
   const scopes = [
-    ['casa', 'Apenas Nossa Casa (conjunto)', ''],
+    ['casa', 'Apenas Casa 123 (conjunto)', ''],
     ['thais', p === 'thais' ? 'Apenas meu pessoal (Thaís)' : 'Apenas pessoal da Thaís', 'exige PIN'],
     ['romulo', p === 'romulo' ? 'Apenas meu pessoal (Rômulo)' : 'Apenas pessoal do Rômulo', 'exige PIN'],
     ['all', 'Relatório completo (consolidado)', 'exige os dois PINs'],
@@ -78,7 +78,7 @@ function buildReport(scope, docs, from, to, notes) {
   const boxTot = sum(moves.filter(m => m.date <= end), m => (m.kind === 'resgatar' ? -m.amount : m.amount));
   const cats = byCategory(per);
   const catTot = sum(cats, c => c.value) || 1;
-  const name = { casa: 'Nossa Casa', thais: 'Thaís — Pessoal', romulo: 'Rômulo — Pessoal', all: 'Relatório Consolidado' }[scope];
+  const name = { casa: 'Casa 123', thais: 'Thaís — Pessoal', romulo: 'Rômulo — Pessoal', all: 'Relatório Consolidado' }[scope];
   const band = { casa: '#a9d8bf', thais: '#f2b8c9', romulo: '#a9cbef', all: 'linear-gradient(90deg,#f2b8c9,#a9cbef,#a9d8bf)' }[scope];
   const period = from === to ? monthLabel(from) : (from.endsWith('-01') && to.endsWith('-12') && from.slice(0, 4) === to.slice(0, 4) ? `Ano de ${from.slice(0, 4)}` : `${monthLabel(from)} a ${monthLabel(to)}`);
   const months = []; for (let m = from; m <= to; m = addMonths(m, 1)) months.push(m);

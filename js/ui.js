@@ -99,7 +99,7 @@ function welcomeScreen() {
 function lockScreen(p) {
   const pr = PROFILES[p];
   let title, sub;
-  if (p === 'casa') { title = 'Nossa Casa'; sub = 'Digite o PIN da casa'; }
+  if (p === 'casa') { title = 'Casa 123'; sub = 'Digite o PIN da casa'; }
   else if (!hasPin(p)) {
     UI.pinStage = UI.pinStage === 'create2' ? 'create2' : 'create1';
     title = `Olá, ${pr.name}!`;
@@ -332,9 +332,9 @@ const VIEWS = {
         <div class="row between" style="margin-top:6px"><span>Sua fatia proporcional</span><b class="num">${pct(sp.share[p] * 100)}</b></div>
         <div class="row between" style="margin-top:6px"><span>Total da casa no mês</span><b class="num">${money(sp.house)}</b></div>
         <div style="border-top:1px solid rgba(255,255,255,.35);margin:14px 0 10px"></div>
-        <div class="label">Valor a transferir para Nossa Casa</div><div class="big num">${money(owe)}</div>
+        <div class="label">Valor a transferir para Casa 123</div><div class="big num">${money(owe)}</div>
         <div class="small" style="opacity:.95;margin-top:4px">Já transferido: ${money(sent)} · Sobra livre para você: <b>${money(allInc - owe)}</b></div>
-        <div style="margin-top:14px">${done ? `<span class="pill ok" style="background:#fff">${ic('check')} Acerto concluído em ${dateBR(done.date)}</span>` : `<button class="btn" style="background:#fff;color:var(--c-700)" data-act="settle" ${left <= 0 ? 'disabled' : ''}>Confirmar transferência para Nossa Casa${left > 0 && sent > 0 ? ` (${money(left)})` : ''}</button>`}</div>
+        <div style="margin-top:14px">${done ? `<span class="pill ok" style="background:#fff">${ic('check')} Acerto concluído em ${dateBR(done.date)}</span>` : `<button class="btn" style="background:#fff;color:var(--c-700)" data-act="settle" ${left <= 0 ? 'disabled' : ''}>Confirmar transferência para Casa 123${left > 0 && sent > 0 ? ` (${money(left)})` : ''}</button>`}</div>
       </div>
       <div class="card"><h3>Como a divisão é calculada</h3>
         <p class="small muted">A conta usa a soma de tudo que cada um recebeu no mês (salário, horas extras, freelas…), e não cada recebimento separado. ${esc(PROFILES[other].name)} vê só o seu total, nunca as fontes.</p>
@@ -398,7 +398,7 @@ function casaDashExtras(ym) {
 }
 function personalDashExtras(p, ym) {
   const sp = splitFor(ym), done = kvGet('casa', `settle:${p}:${ym}`, null);
-  return `<div class="card soft section"><div class="row between wrap"><div><h3>${ic('handshake')} Repasse para Nossa Casa</h3><div class="small muted" style="margin-top:4px">Sua fatia: ${pct(sp.share[p] * 100)} · valor do mês: <b>${money(sp.owe[p])}</b></div></div>
+  return `<div class="card soft section"><div class="row between wrap"><div><h3>${ic('handshake')} Repasse para Casa 123</h3><div class="small muted" style="margin-top:4px">Sua fatia: ${pct(sp.share[p] * 100)} · valor do mês: <b>${money(sp.owe[p])}</b></div></div>
     ${done ? '<span class="pill ok">' + ic('check') + ' Acerto concluído</span>' : '<button class="btn" data-act="nav" data-v="ganhos">Ver e confirmar</button>'}</div></div>`;
 }
 function splitBoard(p) {

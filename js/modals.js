@@ -47,7 +47,7 @@ function drawTxForm() {
     ${editing && f.inst ? `<div class="confirm-banner">Esta é a parcela ${f.inst.k}/${f.inst.n}. As mudanças valem só para ela.</div>` : ''}
     ${moneyField('f-amount', f.amount, { big: true })}
     ${editing ? '' : `<div class="seg">${[['despesa', 'Despesa'], ['receita', 'Receita'], ...(UI.profile !== 'casa' ? [['transferencia', 'Transferência']] : [])].map(([k, l]) => `<button class="${kind === k ? 'active' : ''}" data-act="f-type" data-k="${k}">${l}</button>`).join('')}</div>`}
-    ${kind === 'transferencia' ? `<div class="card soft small">De <b>${PROFILES[UI.profile].name}</b> para <b>Nossa Casa</b>. Fica registrado como saída aqui (Contribuição Casa) e entrada na Casa, sem duplicar o patrimônio.</div>` : `
+    ${kind === 'transferencia' ? `<div class="card soft small">De <b>${PROFILES[UI.profile].name}</b> para <b>Casa 123</b>. Fica registrado como saída aqui (Contribuição Casa) e entrada na Casa, sem duplicar o patrimônio.</div>` : `
     ${profs.length > 1 ? `<div><div class="small muted" style="font-weight:600;margin-bottom:6px">Perfil</div><div class="chips">${profs.map(p => `<button class="chip ${f.profile === p ? 'active' : ''}" data-act="f-prof" data-p="${p}"><span class="avatar ${p}" style="width:20px;height:20px;font-size:.6rem">${p === 'casa' ? '' + ic('house-heart') + '' : PROFILES[p].short}</span>${PROFILES[p].name}</button>`).join('')}</div></div>` : ''}
     <div><div class="row between" style="margin-bottom:6px"><span class="small muted" style="font-weight:600">Categoria</span>${kind === 'despesa' ? `<button type="button" class="btn sm ghost" data-act="f-catmode">${f.catEdit ? ic('check', 15) + ' Concluir' : ic('pencil', 15) + ' Editar categorias'}</button>` : ''}</div>
       ${f.catEdit ? '<div class="small muted" style="margin-bottom:8px">Toque numa categoria para mudar o nome, o ícone e a cor, ou para excluir.</div>' : ''}<div class="cat-grid">${cats.map(c => `<button class="cat-opt ${!f.catEdit && f.category === c.id ? 'active' : ''}" data-act="${f.catEdit ? 'f-catedit' : 'f-cat'}" data-c="${c.id}" ${f.catEdit ? 'style="border-style:dashed"' : ''}>${catIc(c)}${esc(c.name)}${f.catEdit ? ic('pencil', 13) : ''}</button>`).join('')}${kind === 'despesa' ? `<button class="cat-opt" data-act="f-newcat" style="border-style:dashed"><span class="cat-ic" style="background:#F2F4F7">${ic('plus', 19)}</span>Nova categoria</button>` : ''}</div></div>
@@ -179,7 +179,7 @@ function setSplitPaid(tid, sid, paid) {
 }
 function createTransfer(p, amount, date, payment, desc) {
   const link = uid();
-  put(p, 'tx', { type: 'despesa', category: 'contrib', amount, date, payment, desc: desc || 'Repasse para Nossa Casa', link });
+  put(p, 'tx', { type: 'despesa', category: 'contrib', amount, date, payment, desc: desc || 'Repasse para Casa 123', link });
   put('casa', 'tx', { type: 'receita', category: 'repasse', amount, date, payment, from: p, desc: `Repasse de ${PROFILES[p].name}`, link });
   const ym = date.slice(0, 7), sp = splitFor(ym);
   if (contributed(p, ym).transfers >= sp.owe[p] && sp.owe[p] > 0) kvSet('casa', `settle:${p}:${ym}`, { date, amount: contributed(p, ym).transfers });
@@ -361,7 +361,7 @@ function openCard(id) {
   const c = id ? cardById(id) : { name: '', owner: UI.profile, bank: '', last4: '', closingDay: 25, dueDay: 5, limit: 0 };
   const m = openModal(`${modalHead(id ? 'Editar cartão' : 'Novo cartão')}<div class="modal-body"><div class="fields">
     <label class="field full"><span>Nome</span><input class="input" id="c-name" value="${esc(c.name)}" placeholder="Ex.: Cartão da Thaís"></label>
-    <div class="field"><span class="small muted" style="font-weight:600">De quem é</span><div class="input" style="background:#fff">${c.owner === 'casa' || (!c.owner && UI.profile === 'casa') ? 'Conjunto (Nossa Casa)' : PROFILES[c.owner || UI.profile].name}</div></div>
+    <div class="field"><span class="small muted" style="font-weight:600">De quem é</span><div class="input" style="background:#fff">${c.owner === 'casa' || (!c.owner && UI.profile === 'casa') ? 'Conjunto (Casa 123)' : PROFILES[c.owner || UI.profile].name}</div></div>
     <label class="field"><span>Banco</span><input class="input" id="c-bank" value="${esc(c.bank)}" placeholder="Ex.: Nubank"></label>
     <label class="field"><span>Últimos 4 dígitos</span><input class="input" id="c-last4" maxlength="4" inputmode="numeric" value="${esc(c.last4)}"></label>
     <label class="field"><span>Limite</span>${moneyField('c-limit', c.limit, { placeholder: 'Opcional' })}</label>
@@ -432,7 +432,7 @@ function settleNow() {
   const p = UI.profile, ym = UI.month, sp = splitFor(ym);
   const left = round2(sp.owe[p] - contributed(p, ym).transfers);
   const m = openModal(`${modalHead('Confirmar transferência')}<div class="modal-body stack">
-    <p>Transferir <b>${money(left)}</b> de ${PROFILES[p].name} para <b>Nossa Casa</b> referente a ${monthLabel(ym)}?</p>
+    <p>Transferir <b>${money(left)}</b> de ${PROFILES[p].name} para <b>Casa 123</b> referente a ${monthLabel(ym)}?</p>
     <label class="field"><span>Forma</span><select class="input" id="s-pay"><option value="pix">Pix</option><option value="debito">Débito</option><option value="dinheiro">Dinheiro</option></select></label>
     <p class="small muted">Registra a saída aqui (Contribuição Casa), a entrada na Casa e marca o acerto como concluído.</p></div>
     <div class="modal-foot"><button class="btn line" data-act="close">Cancelar</button><button class="btn" id="s-ok">Confirmar</button></div>`, { sm: true });
@@ -484,7 +484,7 @@ const ACTIONS = {
   pin: d => pinKey(d.k),
   'pin-forgot': () => {
     const p = UI.profile;
-    const m = openModal(`${modalHead('Esqueci meu PIN')}<div class="modal-body stack"><p>Por segurança, os dados de ${PROFILES[p].name} são criptografados com o PIN e <b>não podem ser recuperados</b> sem ele.</p><p class="small muted">Se quiser recomeçar, apague o perfil pessoal e crie um PIN novo. Os dados da Nossa Casa não são afetados. Digite APAGAR para confirmar.</p><input class="input" id="fg"></div>
+    const m = openModal(`${modalHead('Esqueci meu PIN')}<div class="modal-body stack"><p>Por segurança, os dados de ${PROFILES[p].name} são criptografados com o PIN e <b>não podem ser recuperados</b> sem ele.</p><p class="small muted">Se quiser recomeçar, apague o perfil pessoal e crie um PIN novo. Os dados da Casa 123 não são afetados. Digite APAGAR para confirmar.</p><input class="input" id="fg"></div>
       <div class="modal-foot"><button class="btn line" data-act="close">Cancelar</button><button class="btn danger" id="fg-ok">Apagar e recomeçar</button></div>`, { sm: true });
     m.querySelector('#fg-ok').addEventListener('click', () => { if (val(m, '#fg').trim().toUpperCase() !== 'APAGAR') return toast('Digite APAGAR'); resetPersonal(p); closeModal(); UI.pin = ''; UI.pinStage = null; render(); });
   },
@@ -530,7 +530,7 @@ const ACTIONS = {
   'house-total': () => openHouseTotal(),
   settle: () => settleNow(),
   'pin-change': () => pinInputs('Trocar meu PIN', async pin => { await changePin(UI.profile, pin); toast('PIN alterado'); }),
-  'casa-pin': () => pinInputs('PIN da Nossa Casa', async pin => { kvSet('casa', 'casaPin', await sha('casa:' + pin)); UI.casaOk = true; toast('PIN da casa criado'); }, { extra: kvGet('casa', 'casaPin', null) ? '<button class="btn sm danger" id="cp-rm" type="button">Remover PIN da casa</button>' : '<p class="small muted">Opcional. Vocês dois usam o mesmo PIN para abrir a Nossa Casa.</p>' }),
+  'casa-pin': () => pinInputs('PIN da Casa 123', async pin => { kvSet('casa', 'casaPin', await sha('casa:' + pin)); UI.casaOk = true; toast('PIN da casa criado'); }, { extra: kvGet('casa', 'casaPin', null) ? '<button class="btn sm danger" id="cp-rm" type="button">Remover PIN da casa</button>' : '<p class="small muted">Opcional. Vocês dois usam o mesmo PIN para abrir a Casa 123.</p>' }),
   'copy-invite': () => { navigator.clipboard?.writeText(inviteLink()).then(() => toast('Link copiado. Envie para o outro celular.')).catch(() => toast('Copie o link manualmente')); },
   'sync-now': () => { Sync.run().then(() => { toast(Sync.status === 'ok' ? 'Sincronizado' : 'Falha ao sincronizar'); render(); }); },
   'welcome-create': () => { LS.set('welcomed', true); ACTIONS['sync-create'](); render(); },

@@ -803,7 +803,7 @@ function openCategory(profile, existing, onDone) {
     <div class="row"><span class="cat-ic" id="nc-prev" style="width:52px;height:52px;border-radius:16px"></span><label class="field grow"><span>Nome</span><input class="input" id="nc-name" value="${esc(c.name)}" placeholder="Ex.: Academia"></label></div>
     <div><div class="small muted" style="font-weight:600;margin-bottom:8px">Ícone</div><div class="icon-grid" id="nc-icons">${CAT_ICON_CHOICES.map(i => `<button type="button" data-i="${i}" class="${i === icon ? 'active' : ''}">${ic(i, 20)}</button>`).join('')}</div></div>
     <div><div class="small muted" style="font-weight:600;margin-bottom:8px">Cor de fundo</div><div class="color-row" id="nc-colors">${CAT_COLOR_CHOICES.map(k => `<button type="button" data-c="${k}" class="${k === color ? 'active' : ''}" style="background:${k}"></button>`).join('')}</div></div>
-    <p class="small muted">${profile === 'casa' ? 'Fica disponível na Nossa Casa.' : `Fica só no perfil de ${PROFILES[profile].name}.`}</p></div>
+    <p class="small muted">${profile === 'casa' ? 'Fica disponível para a casa toda.' : `Fica só no perfil de ${PROFILES[profile].name}.`}</p></div>
     <div class="modal-foot">${existing ? `<button class="btn danger" id="nc-del" style="margin-right:auto">Excluir</button>` : ''}<button class="btn line" id="nc-cancel">Cancelar</button><button class="btn" id="nc-ok">Salvar</button></div>`);
   const draw = () => { const p = m.querySelector('#nc-prev'); p.style.background = color + '33'; p.innerHTML = ic(icon, 24); };
   draw();
@@ -830,8 +830,8 @@ function confirmSub(msg, fn) {
 function categoriesCardHTML(p) {
   const list = expCats(p), gone = builtinCats(p).filter(c => c.deleted);
   return `<div class="card"><div class="card-title"><h3>Categorias</h3><button class="btn sm ghost" data-act="cat-new">+ Nova categoria</button></div>
-    <p class="small muted" style="margin-top:0">Toque numa categoria para editar o nome, o ícone e a cor, ou para excluir.</p>
-    <div class="chips">${list.map(c => `<button class="chip" data-act="cat-edit" data-id="${c.id}"><span class="cat-ic" style="width:24px;height:24px;border-radius:8px;background:${c.color}33">${ic(c.icon, 15)}</span>${esc(c.name)}${ic('pencil', 13)}</button>`).join('')}</div>
+    <p class="small muted" style="margin-top:0">Toque numa categoria para mudar o nome e o ícone, ou para excluir.</p>
+    <div class="cat-rows">${list.map(c => `<button data-act="cat-edit" data-id="${c.id}"><span class="cat-ic">${ic(c.icon, 16)}</span><span class="grow">${esc(c.name)}</span>${ic('pencil', 14)}</button>`).join('')}</div>
     ${gone.length ? `<div class="small muted" style="margin-top:12px">Excluídas: ${gone.map(c => `${esc(c.name)} <a href="#" data-act="cat-restore" data-id="${c.id}">restaurar</a>`).join(' · ')}</div>` : ''}</div>`;
 }
 

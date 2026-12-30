@@ -355,6 +355,12 @@ VIEWS.ajustes = () => {
 };
 
 /* ---------------- menu e tela ---------------- */
+const ADD_MENU = [
+  ['Rotina', [['ch-new', 'list-checks', 'Tarefa', 'Quem faz e quando repete']]],
+  ['Cozinha', [['sh-focus', 'shopping-basket', 'Item no mercado', 'Vai para a lista de compras'], ['rec-new', 'chef-hat', 'Receita', 'Ingredientes e modo de preparo']]],
+  ['Casa nova', [['en-new', 'sofa', 'Item do enxoval', 'Marca, foto e preço']]],
+  ['Finanças', [['fixed-new', 'receipt', 'Conta da casa', 'Luz, água, internet...'], ['new-tx', 'wallet', 'Gasto da casa', 'Compra ou despesa do dia'], ['fab-wed', 'rings', 'Gasto do casamento', 'Pagamento a um fornecedor']]],
+];
 const NAV = [
   ['Visão geral', [['inicio', 'house', 'Início']]],
   ['Rotina', [['tarefas', 'list-checks', 'Tarefas']]],
@@ -370,8 +376,8 @@ navItems = () => NAV_FLAT.map(([v, i, l]) => [v, ic(i), l]);
 function render() {
   UI.profile = C; document.body.dataset.theme = 'c123';
   const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = '#252E29';
-  if (!LS.get('household', '') && !LS.get('welcomed', false) && Sync.cfg().url) { $('#app').innerHTML = welcomeScreen().replace(/Nossas Finanças/g, 'Casa 123').replace(/<img [^>]*>/, `<div style="width:120px;margin:0 auto 18px">${LOGO_SYM()}</div>`); return; }
-  if (kvGet(C, 'casaPin', null) && !UI.casaOk) { $('#app').innerHTML = lockScreen(C).replace(/<div class="switcher">[\s\S]*?<\/div><\/div>/, `<div style="width:72px;margin:0 auto">${LOGO_SYM()}</div></div>`); return; }
+  if (!LS.get('household', '') && !LS.get('welcomed', false) && Sync.cfg().url) { $('#app').innerHTML = welcomeScreen(); return; }
+  if (kvGet(C, 'casaPin', null) && !UI.casaOk) { $('#app').innerHTML = casaLock(); return; }
   if (!VIEWS[UI.view] || !NAV_FLAT.some(n => n[0] === UI.view)) UI.view = 'inicio';
   const cur = NAV_FLAT.find(n => n[0] === UI.view);
   const showMonth = ['contas', 'extrato'].includes(UI.view);
@@ -386,13 +392,13 @@ function render() {
     </aside>
     <main class="main">
       <div class="topbar"><div class="mob-logo">${LOGO()}</div>${UI.view === 'inicio' ? '' : `<h2 class="page-title">${cur[2]}</h2>`}<span class="grow"></span>${showMonth ? monthPickerHTML() : ''}<button class="btn add-top" data-act="fab">${ic('plus', 18)} Adicionar</button></div>
-      ${!Sync.enabled() && Sync.cfg().url ? `<div class="confirm-banner row between wrap" style="margin-bottom:16px"><span>Os dados estão salvos só neste aparelho e não aparecem no celular do outro.</span><button class="btn sm" data-act="nav" data-v="ajustes">Conectar</button></div>` : ''}
+      ${!Sync.enabled() && Sync.cfg().url ? `<div class="note-bar"><span class="pi">${ic('wifi', 16)}</span><span class="grow">Os dados estão salvos só neste aparelho e ainda não aparecem no celular do outro.</span><button class="btn sm line" data-act="nav" data-v="ajustes">Conectar</button></div>` : ''}
       <div id="view">${VIEWS[UI.view](C)}</div>
     </main>
   </div>
   <nav class="bottom-nav">${mob.map(([v, i, l]) => v === '__new' ? `<button class="mid" data-act="fab" aria-label="Adicionar">${ic('plus', 24)}</button>` : v === '__more' ? `<button class="${UI.more ? 'active' : ''}" data-act="more"><span class="ic">${ic(i)}</span>${l}</button>` : `<button class="${UI.view === v && !UI.more ? 'active' : ''}" data-act="nav" data-v="${v}"><span class="ic">${ic(i)}</span>${l}</button>`).join('')}</nav>
-  ${UI.fab ? `<div class="fab-scrim" data-act="fab"></div><div class="fab-menu">${[['ch-new', 'list-checks', 'Nova tarefa'], ['sh-focus', 'shopping-basket', 'Item no mercado'], ['rec-new', 'chef-hat', 'Nova receita'], ['en-new', 'sofa', 'Item do enxoval'], ['fixed-new', 'receipt', 'Nova conta da casa'], ['new-tx', 'wallet', 'Gasto da casa'], ['fab-wed', 'rings', 'Gasto do casamento']].map(([a, i, l]) => `<button data-act="${a}">${ic(i, 18)} ${l}</button>`).join('')}</div>` : ''}
-  ${UI.more ? `<div class="fab-scrim" data-act="more"></div><div class="more-sheet">${NAV.map(([g, its]) => `<div class="nav-g">${g}</div><div class="more-grid">${its.map(([v, i, l]) => `<button class="${UI.view === v ? 'active' : ''}" data-act="nav" data-v="${v}">${ic(i, 20)}<span>${l}</span></button>`).join('')}</div>`).join('')}</div>` : ''}`;
+  ${UI.fab ? `<div class="pop-scrim" data-act="fab"></div><div class="add-pop" role="dialog" aria-label="Adicionar"><div class="pop-head"><b>Adicionar</b><button class="icon-btn" data-act="fab" aria-label="Fechar">${ic('x', 16)}</button></div>${ADD_MENU.map(([g, its]) => `<div class="pop-g"><h4>${g}</h4><div class="pop-list">${its.map(([a, i, l, h]) => `<button data-act="${a}"><span class="pi">${ic(i, 18)}</span><span class="pt"><b>${l}</b><small>${h}</small></span></button>`).join('')}</div></div>`).join('')}</div>` : ''}
+  ${UI.more ? `<div class="pop-scrim" data-act="more"></div><div class="add-pop more-pop" role="dialog" aria-label="Todas as áreas"><div class="pop-head"><b>Todas as áreas</b><button class="icon-btn" data-act="more" aria-label="Fechar">${ic('x', 16)}</button></div>${NAV.map(([g, its]) => `<div class="pop-g"><h4>${g}</h4><div class="pop-list">${its.map(([v, i, l]) => `<button class="${UI.view === v ? 'active' : ''}" data-act="nav" data-v="${v}"><span class="pi">${ic(i, 18)}</span><span class="pt"><b>${l}</b></span></button>`).join('')}</div></div>`).join('')}</div>` : ''}`;
   Sync.setStatus(Sync.status);
   hydrateReceipts($('#view'));
 }
@@ -511,11 +517,24 @@ const accountCardHTML = () => {
       <div class="row wrap"><button class="btn sm" data-act="acc-in">Entrar</button><button class="btn sm line" data-act="acc-up">Criar a conta</button></div>`}</div>`;
 };
 const AJUSTES_V1 = VIEWS.ajustes;
-VIEWS.ajustes = () => AJUSTES_V1().replace('<div class="grid g2">', `<div class="grid g2">${accountCardHTML()}`);
+VIEWS.ajustes = () => AJUSTES_V1().replace('<div class="grid g2">', `<div class="ajustes-list">${accountCardHTML()}`);
 Object.assign(ACTIONS, {
   'acc-in': () => openAccount('in'), 'acc-up': () => openAccount('up'),
   'acc-out': () => confirmModal('Esquecer a conta neste aparelho? Os dados continuam aqui e na nuvem, e o aparelho continua sincronizando.', 'Esquecer', () => { LS.del('account'); }, false),
   'welcome-login': () => { render(); openAccount('in'); },
 });
-const WELCOME_V1 = welcomeScreen;
-welcomeScreen = () => WELCOME_V1().replace('<div class="stack" style="margin-top:22px;text-align:left">', '<div class="stack" style="margin-top:22px;text-align:left"><button class="btn block" data-act="welcome-login">Entrar com o e-mail da casa</button>');
+/* Telas de entrada no mesmo formato do Planner: capa escura + formulário */
+const entrarHTML = inner => `<div class="entrar"><div class="capa">${LOGO(true)}<p>A casa de vocês, organizada num lugar só.</p><small>Tarefas, mercado, receitas, enxoval, contas e casamento.</small></div><div class="entrar-f">${inner}</div></div>`;
+welcomeScreen = () => entrarHTML(`<h1>Bem-vindos</h1><p class="muted">Entrem com o e-mail da casa para tudo aparecer igual nos dois celulares e no notebook.</p>
+  <div class="passos">
+    <button data-act="welcome-login"><span class="pi">${ic('user', 20)}</span><b>Entrar com o e-mail da casa</b><small>Já temos a conta</small></button>
+    <button data-act="welcome-join"><span class="pi">${ic('share-2', 20)}</span><b>Usar link de convite</b><small>Recebi o link de outro aparelho</small></button>
+    <button data-act="welcome-create"><span class="pi">${ic('house', 20)}</span><b>Criar a casa online</b><small>Primeira vez, sem conta</small></button>
+  </div>
+  <button class="btn ghost" data-act="welcome-skip">Agora não, usar só neste aparelho</button>`);
+function casaLock() {
+  const dots = [0, 1, 2, 3].map(i => `<i class="${i < UI.pin.length ? 'on' : ''}"></i>`).join('');
+  return entrarHTML(`<h1>Olá de novo</h1><p class="muted">${UI.pinBusy ? 'Abrindo...' : 'Digite o PIN da casa para entrar.'}</p>
+    <div class="pin-dots" id="pin-dots">${dots}</div>
+    <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="pin" data-k="${n}">${n}</button>`).join('')}<span></span><button data-act="pin" data-k="0">0</button><button class="plain" data-act="pin" data-k="del" aria-label="Apagar">${ic('delete')}</button></div>`);
+}
